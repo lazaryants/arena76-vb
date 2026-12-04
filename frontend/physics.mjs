@@ -18,7 +18,10 @@ export function flightAt(f, t) {
   return {
     x: f.from.x + (f.x - f.from.x) * u,
     y: f.from.y + (f.y - f.from.y) * u,
-    z: f.from.z + (1.95 - f.from.z) * u + 4.905 * t * (f.duration - t),
+    z:
+      f.from.z +
+      ((f.endZ ?? 1.95) - f.from.z) * u +
+      4.905 * t * (f.duration - t),
   };
 }
 export function inZone(p, b) {

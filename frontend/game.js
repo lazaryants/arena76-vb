@@ -76,12 +76,13 @@ function beep(event) {
   const o = audio.createOscillator(),
     g = audio.createGain(),
     t = audio.currentTime;
-  o.frequency.value = event === "point" ? 660 : 200;
+  if (event === "spike") o.type = "triangle";
+  o.frequency.value = event === "spike" ? 420 : event === "point" ? 660 : 200;
   o.frequency.exponentialRampToValueAtTime(
     event === "point" ? 880 : 60,
     t + 0.1,
   );
-  g.gain.value = 0.14;
+  g.gain.value = event === "spike" ? 0.38 : 0.14;
   g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
   o.connect(g).connect(audio.destination);
   o.start();
@@ -139,11 +140,14 @@ function tick(now) {
   if (local || pending) frame = requestAnimationFrame(tick);
 }
 canvas.onpointermove = pointAt;
+let lastTap = -Infinity;
 canvas.onpointerdown = (e) => {
   if (e.button === 0) {
     pointAt(e);
     flush();
-    send({ type: "power" });
+    if (e.pointerType !== "touch" || e.timeStamp - lastTap < 350)
+      send({ type: "power" });
+    if (e.pointerType === "touch") lastTap = e.timeStamp;
   }
 };
 function sync() {
@@ -206,9 +210,27 @@ function render() {
             ["Приём", "Передача", "Атака"][m.touches]
         : m.note ||
           "Подаёт пара " + team(m.server) + " · №" + (m.server < 2 ? 1 : 2);
+  const strong = m.phase === "live" && m.flight.strong;
+  hint.classList.toggle("power", !!strong || !!m.power[seat]);
+  if (strong && !m.power[seat])
+    hint.textContent =
+      "Мощный удар! · " +
+      (g?.mine
+        ? g.inside
+          ? "На месте"
+          : "Принимайте!"
+        : "Пара " + team(m.last));
+  else if (m.phase === "live" && m.power[seat])
+    hint.textContent =
+      "Удар заряжен · " +
+      (g?.mine ? (g.inside ? "На месте" : "Кольцо на крестик") : "Ждите пас");
+  else if (g?.mine && m.touches > 0)
+    hint.textContent =
+      (g.inside ? "На месте" : "Кольцо на крестик") + " · ЛКМ — удар";
   const state = JSON.stringify([seat, m.started, m.bots, m.ready]);
   if (key !== state) {
     key = state;
+    $("#room h2").textContent = m.easy ? "Детский режим" : "Состав команд";
     $("#seats").replaceChildren();
     for (let i of [0, 2, 1, 3]) {
       const b = document.createElement("button");
@@ -244,7 +266,11 @@ function connect(room) {
       location.host +
       "/ws",
   );
-  ws.onopen = () => ws.send(room || (mode === 2 ? "coop" : "doubles"));
+  ws.onopen = () =>
+    ws.send(
+      room ||
+        (mode === 2 ? "coop" : "doubles") + ($("#easy").checked ? "-easy" : ""),
+    );
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data);
     if (data.error) {
@@ -275,6 +301,9 @@ function connect(room) {
         m.server,
         m.note,
         m.flight?.receiver,
+        m.flight?.strong,
+        m.power[seat],
+        m.easy,
         m.touches,
         guide(m, seat),
       ]);

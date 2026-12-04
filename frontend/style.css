@@ -396,3 +396,10 @@ dialog h3 {
   margin: 0;
   accent-color: #0964df;
 }
+.easy {
+  margin-top: 16px;
+}
+#hint.power {
+  background: #a6320b;
+  color: #fff;
+}

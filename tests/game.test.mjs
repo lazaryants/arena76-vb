@@ -167,3 +167,81 @@ test("Перемещение на клиенте и сервере совпад�
   move(p, destination(msg, 0), 2);
   assert.deepEqual(p, { x: 4, y: 0.5 });
 });
+function incoming(t, easy = false) {
+  t.mock.method(Math, "random", () => 0.5);
+  const m = newMatch(easy);
+  changeSeat(m, 1, false);
+  m.ready.fill(true);
+  step(m, 1 / 120);
+  input(m, 1, { type: "move", x: 0, y: 4.85 });
+  return m;
+}
+function advance(m, seconds) {
+  for (let j = 0; j < Math.round(seconds * 120); j++) step(m, 1 / 120);
+}
+test("Раннее нажатие переживает приём и передачу", (t) => {
+  const m = incoming(t);
+  input(m, 1, { type: "power" });
+  advance(m, 1.8);
+  assert.equal(m.touches, 1);
+  assert.ok(m.power[1]);
+  input(m, 1, { type: "move", x: 0, y: 1.4 });
+  advance(m, 2.64);
+  assert.equal(m.last, 1);
+  assert.ok(m.flight.strong);
+  assert.equal(m.flight.duration, 0.74);
+  assert.equal(m.power.length, 0);
+  assert.ok(m.flight.defense.reaction > 0);
+  assert.ok(m.events.includes("spike"));
+  advance(m, 0.42);
+  assert.ok(m.ball.y > 0);
+  assert.equal(m.phase, "live");
+});
+test("Клик после касания компенсирует сетевую задержку только один раз", (t) => {
+  const m = incoming(t);
+  advance(m, 1.8);
+  input(m, 1, { type: "move", x: 0, y: 1.4 });
+  advance(m, 2.64);
+  assert.equal(m.touches, 0);
+  assert.equal(m.last, 1);
+  assert.equal(m.flight.duration, 1.52);
+  input(m, 1, { type: "power" });
+  assert.ok(m.flight.strong);
+  const f = m.flight;
+  input(m, 1, { type: "power" });
+  assert.equal(m.flight, f);
+  point(m, 0, "");
+  assert.equal(m.power.length, 0);
+});
+test("Детский режим и удар вторым касанием", (t) => {
+  const m = incoming(t, true);
+  changeSeat(m, 3, false);
+  input(m, 0, { type: "power" });
+  assert.equal(m.power[0], undefined);
+  advance(m, 1.8);
+  input(m, 3, { type: "move", x: 2, y: 2.5 });
+  input(m, 3, { type: "power" });
+  advance(m, 1.3);
+  assert.ok(m.flight.strong);
+  assert.equal(m.flight.duration, 1.04);
+  assert.equal(m.flight.defense, undefined);
+  m.phase = "over";
+  input(m, 0, { type: "ready" });
+  assert.equal(m.easy, true);
+});
+test("Робот не знает точку приёма мгновенно, в детском режиме бежит сразу", (t) => {
+  t.mock.method(Math, "random", () => 0.5);
+  for (const easy of [true, false]) {
+    const m = newMatch(easy);
+    m.ready.fill(true);
+    step(m, 1 / 120);
+    const r = m.flight.receiver;
+    const before = { ...m.players[r] };
+    advance(m, 0.1);
+    if (easy) assert.notDeepEqual(m.players[r], before);
+    else {
+      assert.deepEqual(m.players[r], before);
+      assert.notEqual(m.flight.defense.x, m.flight.x);
+    }
+  }
+});

@@ -282,7 +282,7 @@ function trajectory(f, s) {
   c.lineCap = "round";
   c.setLineDash([4, 8]);
   line(points, "#143357bb", 5);
-  line(points, "white", 2.5);
+  line(points, f.strong ? "#ffb220" : "white", 2.5);
   c.restore();
 }
 function target(f, s, g) {
@@ -391,6 +391,15 @@ export function draw(m, seat, trace = true, local = null) {
       });
   }
   if (trace && m?.phase === "live" && f && f.t < f.duration) trajectory(f, s);
+  if (m?.phase === "live" && f?.strong) {
+    for (let j = 7; j >= 1; j--) {
+      const t = f.t - j * 0.012;
+      if (t < 0) continue;
+      const pos = projected(flightAt(f, t), s),
+        r = scale(b.y * s) * 0.19 * (1 - j / 9);
+      oval(...pos, r, r, "#ff6324bf");
+    }
+  }
   ball(b.x * s, b.y * s, b.z);
 }
 export function position(e, seat) {

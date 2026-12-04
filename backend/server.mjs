@@ -48,7 +48,7 @@ export function createGameServer(origin = "https://vb.arena76.top") {
     }
   }
   function startRoom(room) {
-    const match = (room.match = newMatch());
+    const match = (room.match = newMatch(room.easy));
     const peers = [...room];
     let last = performance.now(),
       carry = 0;
@@ -129,11 +129,14 @@ export function createGameServer(origin = "https://vb.arena76.top") {
           input(match, ws.seat, msg);
           return;
         }
-        if (["doubles", "coop"].includes(message)) {
+        if (
+          ["doubles", "coop", "doubles-easy", "coop-easy"].includes(message)
+        ) {
           id = randomBytes(12).toString("hex");
           const room = new Set([ws]);
           room.id = id;
-          room.coop = message === "coop";
+          room.coop = message.startsWith("coop");
+          room.easy = message.endsWith("-easy");
 
           rooms.set(id, room);
           startRoom(room);
