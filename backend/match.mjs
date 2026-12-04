@@ -184,7 +184,14 @@ function launch(m, i, f) {
       : [1 - (i % 2), 3 - (i % 2)].sort(
           (a, b) => dist(m.players[a], f) - dist(m.players[b], f),
         )[0];
-  m.flight = { ...f, t: 0, receiver, striker: { ...m.players[i] } };
+  const lastFlight = m.flight;
+  const visualOrigin =
+    lastFlight &&
+    lastFlight.t >= lastFlight.duration &&
+    lastFlight.t - lastFlight.duration < 0.035
+      ? { x: lastFlight.x, y: lastFlight.y }
+      : f.from;
+  m.flight = { ...f, t: 0, receiver, visualOrigin };
   if (!m.easy && m.bots[receiver] && f.y * s < 0) {
     const reaction = f.strong
       ? 0.49 + Math.random() * 0.34

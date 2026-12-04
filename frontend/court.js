@@ -1,4 +1,4 @@
-import { pose, hand, stroke, smooth } from "./motion.mjs";
+import { descent, arc, pose, hand, stroke, smooth } from "./motion.mjs";
 import { attackTarget, guide, reach, flightAt } from "./physics.mjs";
 const canvas = document.querySelector("canvas"),
   ctx = canvas.getContext("2d"),
@@ -228,6 +228,7 @@ function player(x, y, i, me, back, motion, active) {
     c.lineWidth = 3;
     c.stroke();
   }
+  c.translate(motion.stepX ?? 0, motion.stepY ?? 0);
   for (const d of [-1, 1]) {
     const spread = 17 + motion.bend * 0.48,
       foot = -3 - motion.jump;
@@ -300,48 +301,70 @@ function projected(b, s) {
     ),
   ];
 }
-// Tie the visual arc to the players' hands without changing the simulation.
 const rest = pose("idle", 0, 1, 1);
 function animation(m, f, s, ps) {
   const motions = Array(4).fill(rest);
-  const contacts = [];
-  if (m?.phase === "live" && f) {
-    for (const incoming of [false, true]) {
-      const i = incoming ? f.receiver : m.last,
-        p = incoming ? ps[i] : (f.striker ?? ps[i]);
-      if (!p) continue;
-      const time = incoming ? f.t - f.duration : f.t;
-      const point = incoming ? flightAt(f, f.duration) : f.from;
-      const distance = Math.hypot(p.x - point.x, p.y - point.y);
-      const kind = stroke(m, f, incoming),
-        right = i % 2 === 0 ? s : -s;
-      // Keep the forearms on one side while the player moves through the target.
-      const side = right;
-      const strong = incoming ? !!m.power[i] : !!f.strong;
-      if (time >= -0.43 && time <= 0.43 && (!incoming || distance < 1.8))
-        motions[i] = pose(kind, time, right, side, strong);
-      const [dx, dy] = hand(kind, right, side, strong),
-        size = scale(p.y * s) / 50;
-      const [px, py] = projected(point, s);
-      const weight = incoming
-        ? smooth((1.45 - distance) / 0.33) *
-          smooth(1 - Math.max(0, time) / 0.11)
-        : 1;
-      contacts.push({
-        time: incoming ? f.duration : 0,
-        x: (X(p.x * s, p.y * s) + dx * size - px) * weight,
-        y: (Y(p.y * s) + dy * size - py) * weight,
-      });
-    }
+  if (!f || m.phase !== "live") return { motions };
+  const ends = [];
+  for (const incoming of [false, true]) {
+    const i = incoming ? f.receiver : m.last;
+    const p = ps[i],
+      time = incoming ? f.t - f.duration : f.t;
+    const point = incoming ? f : (f.visualOrigin ?? f.from);
+    const distance = Math.hypot(p.x - point.x, p.y - point.y);
+    const kind = stroke(m, f, incoming),
+      right = i % 2 === 0 ? s : -s;
+    const strong = incoming ? !!m.power[i] : !!f.strong;
+    const [dx, dy] = hand(kind, right, right, strong);
+    const y = point.y * s,
+      size = scale(y) / 50;
+    // Anchor to the pass, never to the running receiver. Keep the dig to the
+    // side of the torso but limit its lateral offset over the sand.
+    const anchor = [
+      X(point.x * s, y) + dx * size * (kind === "dig" ? 0.65 : 1),
+      Y(y) + dy * size,
+    ];
+    ends.push(anchor);
+    if (time < -0.43 || time > 0.43 || distance > 1.85) continue;
+    const motion = pose(kind, time, right, right, strong);
+    const weight =
+      smooth(1 - Math.abs(time) / 0.31) * smooth((1.6 - distance) / 0.48);
+    const py = p.y * s,
+      k = scale(py) / 50;
+    const shiftX = (anchor[0] - X(p.x * s, py)) / k - dx,
+      shiftY = (anchor[1] - Y(py)) / k - dy;
+    motion.stepX = Math.max(-38, Math.min(38, shiftX)) * weight;
+    motion.stepY = Math.max(-18, Math.min(18, shiftY)) * weight;
+    motions[i] = motion;
   }
+  const [a, b] = ends;
+  const top = Math.min(86, h * 0.18);
+  // Keep the ball above the tape when crossing it in either view.
+  const u = f.from.y / (f.from.y - f.y);
+  let lift = unit * 1.22625 * f.duration ** 2 * 0.62;
+  if (u > 0 && u < 1 && flightAt(f, u * f.duration).z >= 2.43) {
+    const tape = Y(0) - unit * 2.58;
+    lift = Math.max(
+      lift,
+      (a[1] * (1 - u) + b[1] * u - tape) / (4 * u * (1 - u)),
+    );
+  }
+  const curve = arc(a, b, f.duration, lift, top);
   function screen(t) {
-    const result = projected(flightAt(f, t), s);
-    for (const hit of contacts) {
-      const w = smooth(1 - Math.abs(t - hit.time) / 0.29);
-      result[0] += hit.x * w;
-      result[1] += hit.y * w;
-    }
-    return result;
+    if (t <= f.duration) return curve(t);
+    // A missed ball continues down to its true point on the sand.
+    const v = ((f.endZ ?? 1.95) - f.from.z) / f.duration - 4.905 * f.duration;
+    const fall =
+      (2 * (f.endZ ?? 1.95)) /
+      (Math.sqrt(v * v + 19.62 * (f.endZ ?? 1.95)) - v);
+    const q = Math.min(1, (t - f.duration) / fall);
+    const ground = flightAt(f, f.duration + fall);
+    const gy = ground.y * s;
+    const prev = curve(f.duration - 0.001);
+    return [
+      descent(b[0], X(ground.x * s, gy), (b[0] - prev[0]) * fall * 1000, q),
+      descent(b[1], Y(gy), (b[1] - prev[1]) * fall * 1000, q),
+    ];
   }
   return { motions, screen };
 }

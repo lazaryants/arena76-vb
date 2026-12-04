@@ -36,3 +36,39 @@ test("Встреча с мячом зеркальна с обеих сторон
     assert.equal(y, ry);
   }
 });
+import { arc, descent } from "../frontend/motion.mjs";
+test("Диагональ, приём, короткий удар и передача без крючков и плоских вершин", () => {
+  for (const [a, b, time, lift] of [
+    [[160, 440], [720, 180], 1.52, 330],
+    [[700, 160], [350, 420], 1.72, 325],
+    [[370, 195], [360, 242], 1.02, 94],
+    [[300, 310], [650, 250], 1.55, 200],
+    [[469, 170], [469, 130], 1.8, 480],
+  ]) {
+    const sample = arc(a, b, time, lift, 86);
+    assert.deepEqual(sample(0), a);
+    assert.deepEqual(sample(time), b);
+    let prev = a,
+      dy = -Infinity;
+    for (let i = 1; i <= 120; i++) {
+      const p = sample((time * i) / 120);
+      assert.ok(Math.abs(p[0] - prev[0] - (b[0] - a[0]) / 120) < 1e-8);
+      assert.ok(p[1] >= 86 - 1e-8);
+      const change = p[1] - prev[1];
+      assert.ok(change > dy);
+      dy = change;
+      prev = p;
+    }
+  }
+});
+test("После промаха мяч опускается до песка без отскока", () => {
+  for (const speed of [-120, 0, 30, 80, 310]) {
+    let y = 200;
+    for (let i = 1; i <= 100; i++) {
+      const next = descent(200, 270, speed, i / 100);
+      assert.ok(next >= y);
+      y = next;
+    }
+    assert.equal(y, 270);
+  }
+});

@@ -82,3 +82,25 @@ export function hand(kind, right, side, strong) {
     p.shift + (single ? palm[5] : (a[5] + b[5]) / 2) - 9,
   ];
 }
+
+// A single quadratic in screen space. Bound the apex rather than clipping
+// individual samples, which would introduce a horizontal shelf near the HUD.
+export function arc(start, end, duration, lift, top) {
+  const [x0, y0] = start,
+    [x1, y1] = end;
+  const maxBend =
+    (Math.sqrt(Math.max(0, y0 - top)) + Math.sqrt(Math.max(0, y1 - top))) ** 2;
+  const bend = Math.min(4 * lift, maxBend);
+  return (t) => {
+    const u = t / duration;
+    return [x0 + (x1 - x0) * u, y0 + (y1 - y0) * u - bend * u * (1 - u)];
+  };
+}
+
+// Join the descending branch to the sand without bouncing back up.
+export function descent(start, end, velocity, q) {
+  const delta = end - start;
+  if (!delta) return start;
+  const slope = Math.max(0, Math.min(2, velocity / delta));
+  return start + delta * q * (slope + (1 - slope) * q);
+}
