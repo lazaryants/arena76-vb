@@ -107,13 +107,21 @@ window.addEventListener("keydown", (e) => {
 });
 const canvas = $("canvas");
 const trace = $("#trace");
+let snapshotTime = 0;
 let pending,
   local,
   goal,
   frame = 0,
   previous = 0;
 function paint() {
-  draw(m, seat, trace.checked, local);
+  draw(
+    m,
+    seat,
+    trace.checked,
+    local,
+    goal,
+    Math.max(0, performance.now() - snapshotTime) / 1000,
+  );
 }
 trace.onchange = paint;
 function flush() {
@@ -227,6 +235,13 @@ function render() {
   else if (g?.mine && m.touches > 0)
     hint.textContent =
       (g.inside ? "На месте" : "Кольцо на крестик") + " · ЛКМ — удар";
+  if (
+    g?.mine &&
+    g.inside &&
+    (m.touches === 2 || (m.touches === 1 && m.power[seat]))
+  )
+    hint.textContent =
+      (m.power[seat] ? "Удар заряжен" : "Атака") + " · Мышь ← → для прицела";
   const state = JSON.stringify([seat, m.started, m.bots, m.ready]);
   if (key !== state) {
     key = state;
@@ -290,6 +305,7 @@ function connect(room) {
     if (data.match) {
       seat = data.seat;
       m = data.match;
+      snapshotTime = performance.now();
       m.events.forEach(beep);
       const next = JSON.stringify([
         seat,

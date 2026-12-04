@@ -40,3 +40,14 @@ export function guide(m, seat) {
   const mine = !out && f.receiver === seat && !m.bots[seat];
   return { mine, out, inside: mine && inZone(m.players[seat], f) };
 }
+
+// Aim relative to the pass, in world coordinates for either camera.
+export function attackTarget(contact, cursorX, strong) {
+  const offset = cursorX - contact.x;
+  const weight = Math.min(1, Math.max(0, (Math.abs(offset) - 0.14) / 0.72));
+  const edge = Math.sign(offset) * (strong ? 2.95 : 3.05);
+  return {
+    x: contact.x + (edge - contact.x) * weight,
+    y: -Math.sign(contact.y) * (strong ? 3.65 : 5.1),
+  };
+}

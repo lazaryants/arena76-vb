@@ -1,4 +1,4 @@
-import { guide, reach, flightAt } from "./physics.mjs";
+import { attackTarget, guide, reach, flightAt } from "./physics.mjs";
 const canvas = document.querySelector("canvas"),
   ctx = canvas.getContext("2d"),
   bg = document.createElement("canvas"),
@@ -346,7 +346,41 @@ function ball(x, y, z) {
   }
   c.restore();
 }
-export function draw(m, seat, trace = true, local = null) {
+function aimMarker(f, s, cursor, strong) {
+  const aim = attackTarget(f, cursor, strong);
+  const x = X(aim.x * s, aim.y * s),
+    y = Y(aim.y * s),
+    r = Math.max(12, scale(aim.y * s) * 0.42);
+  const startX = X(f.x * s, f.y * s),
+    startY = Y(f.y * s);
+  const color = strong ? "#d84008" : "#005acc";
+  c.save();
+  c.setLineDash([6, 7]);
+  line([startX, startY, x, y], "#ffffffbd", 4);
+  line([startX, startY, x, y], color, 2);
+  c.setLineDash([]);
+  oval(x, y, r, r * 0.58, "#ffffffbc");
+  c.beginPath();
+  c.ellipse(x, y, r, r * 0.58, 0, 0, Math.PI * 2);
+  c.strokeStyle = "white";
+  c.lineWidth = 6;
+  c.stroke();
+  c.strokeStyle = color;
+  c.lineWidth = 3;
+  c.stroke();
+  oval(x, y, r * 0.3, r * 0.2, color);
+  for (const d of [-1, 1])
+    line([x + d * r * 0.75, y, x + d * r * 1.35, y], color, 3);
+  c.restore();
+}
+export function draw(
+  m,
+  seat,
+  trace = true,
+  local = null,
+  goal = null,
+  elapsed = 0,
+) {
   const width = canvas.clientWidth,
     height = canvas.clientHeight;
   if (width !== w || height !== h) {
@@ -363,7 +397,11 @@ export function draw(m, seat, trace = true, local = null) {
   c.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
   c.drawImage(bg, 0, 0, w, h);
   const s = seat % 2 ? -1 : 1,
-    f = m?.flight;
+    flight = m?.flight;
+  const f =
+    flight?.strong && m.phase === "live"
+      ? { ...flight, t: flight.t + Math.min(0.025, elapsed) }
+      : flight;
   const g = guide(m, seat);
   const ps = m?.players || [
     { x: -1.9, y: 5.9 },
@@ -371,7 +409,10 @@ export function draw(m, seat, trace = true, local = null) {
     { x: 1.95, y: 3.7 },
     { x: 1.8, y: -3.6 },
   ];
-  const b = m?.ball || { x: -2.45, y: 5.9, z: 1.07 };
+  const b =
+    f?.strong && m.phase === "live"
+      ? flightAt(f, f.t)
+      : m?.ball || { x: -2.45, y: 5.9, z: 1.07 };
   for (let near of [false, true]) {
     if (near) c.drawImage(net, 0, 0, w, h);
     if (near && g) target(f, s, g);
@@ -390,14 +431,16 @@ export function draw(m, seat, trace = true, local = null) {
           );
       });
   }
+  if (g?.mine && (m.touches === 2 || (m.touches === 1 && m.power[seat])))
+    aimMarker(f, s, goal?.x ?? m.targets[seat].x, !!m.power[seat]);
   if (trace && m?.phase === "live" && f && f.t < f.duration) trajectory(f, s);
   if (m?.phase === "live" && f?.strong) {
-    for (let j = 7; j >= 1; j--) {
-      const t = f.t - j * 0.012;
+    for (let j = 10; j >= 1; j--) {
+      const t = f.t - j * 0.014;
       if (t < 0) continue;
       const pos = projected(flightAt(f, t), s),
-        r = scale(b.y * s) * 0.19 * (1 - j / 9);
-      oval(...pos, r, r, "#ff6324bf");
+        r = scale(b.y * s) * 0.19 * (1 - j / 12);
+      oval(...pos, r, r, "rgba(255,91,18," + (1 - j / 12) + ")");
     }
   }
   ball(b.x * s, b.y * s, b.z);

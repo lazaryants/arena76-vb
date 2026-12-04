@@ -189,7 +189,7 @@ test("Раннее нажатие переживает приём и перед�
   advance(m, 2.64);
   assert.equal(m.last, 1);
   assert.ok(m.flight.strong);
-  assert.equal(m.flight.duration, 0.74);
+  assert.equal(m.flight.duration, 1);
   assert.equal(m.power.length, 0);
   assert.ok(m.flight.defense.reaction > 0);
   assert.ok(m.events.includes("spike"));
@@ -223,7 +223,7 @@ test("Детский режим и удар вторым касанием", (t) 
   input(m, 3, { type: "power" });
   advance(m, 1.3);
   assert.ok(m.flight.strong);
-  assert.equal(m.flight.duration, 1.04);
+  assert.equal(m.flight.duration, 1.2);
   assert.equal(m.flight.defense, undefined);
   m.phase = "over";
   input(m, 0, { type: "ready" });
@@ -245,3 +245,43 @@ test("Робот не знает точку приёма мгновенно, в 
     }
   }
 });
+import { attackTarget } from "../frontend/physics.mjs";
+for (const s of [1, -1])
+  for (const strong of [false, true]) {
+    test(
+      "Прицел и третий удар совпадают, сторона " + s + " сильный " + strong,
+      () => {
+        for (const dx of [-0.82, -0.42, 0, 0.42, 0.82]) {
+          const m = newMatch(),
+            i = s === 1 ? 0 : 1;
+          changeSeat(m, i, false);
+          m.phase = "live";
+          m.touches = 2;
+          m.last = i ^ 2;
+          const f = (m.flight = {
+            from: { x: -s, y: 2.5 * s, z: 1.95 },
+            x: s,
+            y: 1.4 * s,
+            duration: 1.32,
+            t: 1.32 - 1 / 120,
+            receiver: i,
+          });
+          m.ball = flightAt(f, f.t);
+          const x = s * (1 + dx);
+          m.players[i] = { x, y: f.y };
+          input(m, i, { type: "move", x, y: 1.4 });
+          if (strong) input(m, i, { type: "power" });
+          const target = attackTarget(f, x, strong);
+          step(m, 1 / 120);
+          assert.equal(m.last, i);
+          assert.equal(m.flight.x, target.x);
+          assert.equal(m.flight.y, target.y);
+          assert.equal(Math.sign(target.x * s - 1), Math.sign(dx));
+          assert.ok(Math.abs(m.flight.from.z - 1.95) < 0.001);
+          advance(m, 0.48);
+          assert.equal(m.phase, "live");
+          assert.ok(m.ball.y * s < 0);
+        }
+      },
+    );
+  }

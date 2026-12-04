@@ -1,5 +1,6 @@
 import {
   move,
+  attackTarget,
   speed,
   destination,
   flightAt,
@@ -100,7 +101,7 @@ function arm(m, i) {
   if (m.last === i && !f.serve && !f.strong && f.t <= 0.16 && f.attackable) {
     if (Math.sign(m.ball.y) !== sign(i)) return;
     // Continue from the current location so the ball never jumps backwards.
-    spike(m, i, m.ball);
+    spike(m, i, m.ball, f.contact);
     return;
   }
   if (
@@ -109,25 +110,15 @@ function arm(m, i) {
   )
     m.power[i] = true;
 }
-function spike(m, i, b) {
-  const s = sign(i);
-  // Aim across the court unless the player steers to one edge of the circle.
-  const offset = m.aim[i] - b.x;
-  const side = Math.abs(offset) > 0.38 ? Math.sign(offset) : b.x >= 0 ? -1 : 1;
-  const duration = m.easy ? 1.04 : 0.74;
-  const x = side * (2.58 + Math.random() * 0.32),
-    y =
-      -s *
-      (Math.abs(b.y) < 2.1
-        ? 2.15 + Math.random() * 1.05
-        : 4.2 + Math.random() * 0.9);
-  const from = { ...b, z: Math.max(b.z, 2.94) };
-  // Flatten the shot while keeping the crossing above the tape.
+function spike(m, i, b, contact) {
+  const { x, y } = attackTarget(contact, m.targets[i].x, true);
+  const from = { ...b },
+    endZ = 0.72;
+  // Preserve the height at contact. Give a late strike enough arc to clear the tape.
   const u = Math.abs(from.y) / (Math.abs(from.y) + Math.abs(y));
-  const endZ = 0.72;
-  const clearance =
-    from.z * (1 - u) + endZ * u + 4.905 * duration ** 2 * u * (1 - u);
-  if (clearance < 2.54) from.z += (2.54 - clearance) / (1 - u);
+  const rise = 2.51 - (from.z * (1 - u) + endZ * u);
+  const required = Math.sqrt(Math.max(0, rise) / (4.905 * u * (1 - u)));
+  const duration = Math.max(m.easy ? 1.2 : 1.0, Math.min(1.38, required));
   m.touches = 0;
   m.power = [];
   m.events.push("spike");
@@ -144,9 +135,9 @@ function launch(m, i, f) {
   m.flight = { ...f, t: 0, receiver };
   if (!m.easy && m.bots[receiver] && f.y * s < 0) {
     const reaction = f.strong
-      ? 0.33 + Math.random() * 0.29
+      ? 0.49 + Math.random() * 0.34
       : 0.12 + Math.random() * 0.26;
-    const error = (f.strong ? 1.8 : 1.55) * Math.random() ** 2;
+    const error = (f.strong ? 2.35 : 1.55) * Math.random() ** 2;
     const angle = Math.random() * Math.PI * 2;
     m.flight.defense = {
       reaction,
@@ -160,14 +151,19 @@ function hit(m, i, serve = false) {
     p = m.players[i ^ 2];
   m.last = i;
   const attackable = !serve && m.touches >= 1;
-  if (attackable && m.power[i]) return spike(m, i, m.ball);
+  const contact = attackable ? { x: m.flight.x, y: m.flight.y } : undefined;
+  if (attackable && m.power[i]) return spike(m, i, m.ball, contact);
   m.events.push("hit");
   let x, y, duration;
   if (serve || ++m.touches === 3) {
-    x = m.bots[i]
-      ? (Math.random() - 0.5) * (m.easy || serve ? 8.6 : 9.15)
-      : m.aim[i] * 0.94;
-    y = -s * (2 + Math.random() * 5.7);
+    if (!serve && !m.bots[i]) {
+      ({ x, y } = attackTarget(contact, m.targets[i].x, false));
+    } else {
+      x = m.bots[i]
+        ? (Math.random() - 0.5) * (m.easy || serve ? 8.6 : 9.15)
+        : m.aim[i] * 0.94;
+      y = -s * (2 + Math.random() * 5.7);
+    }
     duration = serve ? 1.72 : 1.52;
     m.touches = 0;
     m.power = [];
@@ -177,7 +173,15 @@ function hit(m, i, serve = false) {
     duration = 1.32;
   }
   if (!serve) m.ball.z = 1.95;
-  launch(m, i, { from: { ...m.ball }, x, y, duration, serve, attackable });
+  launch(m, i, {
+    from: { ...m.ball },
+    x,
+    y,
+    duration,
+    serve,
+    attackable,
+    contact,
+  });
 }
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export function step(m, dt) {
