@@ -285,3 +285,67 @@ for (const s of [1, -1])
       },
     );
   }
+for (const i of [0, 1])
+  for (const strong of [false, true]) {
+    test(
+      "Свободный прицел и место падения, игрок " + i + ", сила " + strong,
+      () => {
+        for (const [x, depth] of [
+          [-3.94, 7.94],
+          [3.94, 0.65],
+          [0, 4.7],
+        ]) {
+          const s = i ? -1 : 1,
+            m = newMatch();
+          changeSeat(m, i, false);
+          m.phase = "live";
+          m.touches = 2;
+          m.last = i ^ 2;
+          const f = (m.flight = {
+            from: { x: -s, y: s * 2.5, z: 1.95 },
+            x: s,
+            y: 1.4 * s,
+            duration: 1.32,
+            t: 1.1,
+            receiver: i,
+          });
+          m.ball = flightAt(f, f.t);
+          m.players[i] = { x: s, y: f.y };
+          input(m, i, { type: "free", enabled: true });
+          step(m, 1 / 120);
+          assert.ok(f.lock);
+          const fixed = { ...m.players[i] };
+          input(m, i, { type: "move", x: -3, y: 7 });
+          input(m, i, { type: "aim", x, y: -s * depth });
+          if (strong) input(m, i, { type: "power" });
+          advance(m, 0.24);
+          assert.deepEqual(m.players[i], fixed);
+          assert.equal(m.last, i);
+          const shot = m.flight;
+          assert.ok(!shot.lock);
+          assert.equal(shot.strong, strong);
+          const end = flightAt(shot, shot.total);
+          assert.ok(
+            Math.abs(end.x - x) < 1e-6 &&
+              Math.abs(end.y + s * depth) < 1e-6 &&
+              Math.abs(end.z) < 1e-6,
+          );
+          const crossing = (shot.total * shot.from.y) / (shot.from.y - end.y);
+          assert.ok(flightAt(shot, crossing).z > 2.43);
+          input(m, i, { type: "move", x: -3, y: 7 });
+          step(m, 1 / 120);
+          assert.notDeepEqual(m.players[i], fixed);
+        }
+      },
+    );
+  }
+test("Свободный прицел не перехватывает подачу и первый приём", (t) => {
+  const m = incoming(t);
+  input(m, 1, { type: "free", enabled: true });
+  input(m, 1, { type: "power" });
+  advance(m, 1.45);
+  assert.equal(m.flight.lock, undefined);
+  advance(m, 0.5);
+  assert.equal(m.touches, 1);
+  assert.equal(m.flight.lock, undefined);
+});

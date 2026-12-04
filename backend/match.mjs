@@ -1,5 +1,6 @@
 import {
   move,
+  landing,
   attackTarget,
   speed,
   destination,
@@ -12,6 +13,7 @@ const spawn = (i) => ({ x: i < 2 ? -2 : 2, y: sign(i) * 5 });
 export function newMatch(easy = false) {
   const m = {
     easy,
+    free: [false, false, false, false],
     phase: "ready",
     started: false,
     score: [0, 0],
@@ -43,6 +45,8 @@ function reset(m) {
 }
 export function changeSeat(m, i, bot) {
   m.bots[i] = bot;
+  m.free[i] = false;
+  if (m.flight?.receiver === i) delete m.flight.lock;
   m.ready[i] = bot;
   m.power[i] = 0;
   m.aim[i] = 0;
@@ -54,9 +58,26 @@ export function input(m, i, msg) {
       const bots = m.bots.slice();
       Object.assign(m, newMatch(m.easy), { bots, ready: bots.slice() });
     }
+    m.free[i] = msg.free === true;
     m.ready[i] = true;
     return;
   }
+  const f = m.flight;
+  if (msg.type === "free") {
+    m.free[i] = msg.enabled === true;
+    if (!m.free[i] && f?.receiver === i) delete f.lock;
+    return;
+  }
+  if (
+    msg.type === "aim" &&
+    m.phase === "live" &&
+    f?.receiver === i &&
+    f.lock &&
+    Number.isFinite(msg.x) &&
+    Number.isFinite(msg.y)
+  )
+    f.lock = landing(msg.x, msg.y, i);
+  if (f?.receiver === i && f.lock && msg.type === "move") return;
   if (msg.type === "move" && Number.isFinite(msg.x) && Number.isFinite(msg.y)) {
     m.aim[i] = clamp(msg.x, -4, 4);
     if (m.phase === "live") m.targets[i] = destination(msg, i);
@@ -110,7 +131,38 @@ function arm(m, i) {
   )
     m.power[i] = true;
 }
+// Choose the parabola by its landing point, then solve for the descending
+// contact so the defence still gets the usual marker and reach check.
+function placed(m, i, contact, strong) {
+  const from = { ...m.ball },
+    endZ = strong ? 0.72 : 1.95;
+  const target = contact.landing;
+  const u = from.y / (from.y - target.y);
+  const minTime = Math.sqrt(
+    Math.max(0, 2.53 - from.z * (1 - u)) / (4.905 * u * (1 - u)),
+  );
+  const total = Math.max(strong ? (m.easy ? 1.32 : 1.12) : 1.76, minTime);
+  const v = 4.905 * total - from.z / total;
+  const duration = (v + Math.sqrt(v * v + 19.62 * (from.z - endZ))) / 9.81;
+  const fraction = duration / total;
+  m.touches = 0;
+  m.power = [];
+  m.events.push(strong ? "spike" : "hit");
+  launch(m, i, {
+    from,
+    x: from.x + (target.x - from.x) * fraction,
+    y: from.y + (target.y - from.y) * fraction,
+    duration,
+    endZ,
+    serve: false,
+    strong,
+    attackable: true,
+    contact,
+    total,
+  });
+}
 function spike(m, i, b, contact) {
+  if (contact?.landing) return placed(m, i, contact, true);
   const { x, y } = attackTarget(contact, m.targets[i].x, true);
   const from = { ...b },
     endZ = 0.72;
@@ -152,6 +204,10 @@ function hit(m, i, serve = false) {
   m.last = i;
   const attackable = !serve && m.touches >= 1;
   const contact = attackable ? { x: m.flight.x, y: m.flight.y } : undefined;
+  if (attackable && m.flight.receiver === i && m.flight.lock) {
+    contact.landing = m.flight.lock;
+    return placed(m, i, contact, !!m.power[i]);
+  }
   if (attackable && m.power[i]) return spike(m, i, m.ball, contact);
   m.events.push("hit");
   let x, y, duration;
@@ -170,7 +226,7 @@ function hit(m, i, serve = false) {
   } else {
     x = clamp(p.x, -3.5, 3.5);
     y = s * (m.touches === 1 ? 2.5 : 1.4);
-    duration = 1.32;
+    duration = m.touches === 2 && m.free[i ^ 2] ? 1.55 : 1.32;
   }
   if (!serve) m.ball.z = 1.95;
   launch(m, i, {
@@ -212,10 +268,22 @@ export function step(m, dt) {
     }
     move(p, target, dt, m.bots[i] ? 4.25 : speed);
   });
+  const r = f.receiver;
+  if (
+    !f.lock &&
+    m.free[r] &&
+    !m.bots[r] &&
+    (m.touches === 2 || (m.touches === 1 && m.power[r])) &&
+    inZone(m.players[r], f)
+  ) {
+    m.targets[r] = { ...m.players[r] };
+    f.lock = landing(f.x, 5, r);
+  }
   f.t += dt;
   const u = f.t / f.duration,
     prev = b.y;
-  Object.assign(b, flightAt(f, f.t));
+  Object.assign(b, flightAt(f, f.total ? Math.min(f.total, f.t) : f.t));
+  if (f.total && f.t >= f.total) b.z = 0;
   if (prev * b.y <= 0 && (b.z < 2.43 || Math.abs(b.x) > 4))
     return point(m, 1 - (m.last % 2), "Сетка");
   if (
@@ -226,7 +294,9 @@ export function step(m, dt) {
     b.y * f.y > 0
   ) {
     const candidates = [b.y > 0 ? 0 : 1, b.y > 0 ? 2 : 3].filter(
-      (i) => i !== m.last && inZone(m.players[i], b),
+      (i) =>
+        i !== m.last &&
+        inZone(m.players[i], f.lock && i === f.receiver ? f : b),
     );
     if (candidates.length)
       return hit(

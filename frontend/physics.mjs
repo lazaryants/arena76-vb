@@ -51,3 +51,11 @@ export function attackTarget(contact, cursorX, strong) {
     y: -Math.sign(contact.y) * (strong ? 3.65 : 5.1),
   };
 }
+
+// World coordinates, with a small margin inside the tapes.
+export function landing(x, y, seat) {
+  return {
+    x: Math.max(-3.94, Math.min(3.94, x)),
+    y: (seat % 2 ? 1 : -1) * Math.max(0.65, Math.min(7.94, Math.abs(y))),
+  };
+}

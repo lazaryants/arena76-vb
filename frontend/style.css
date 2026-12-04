@@ -403,3 +403,6 @@ dialog h3 {
   background: #a6320b;
   color: #fff;
 }
+.trace.free {
+  margin-top: 10px;
+}

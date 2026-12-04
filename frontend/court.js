@@ -346,8 +346,8 @@ function ball(x, y, z) {
   }
   c.restore();
 }
-function aimMarker(f, s, cursor, strong) {
-  const aim = attackTarget(f, cursor, strong);
+function aimMarker(f, s, cursor, strong, selected) {
+  const aim = selected ?? attackTarget(f, cursor, strong);
   const x = X(aim.x * s, aim.y * s),
     y = Y(aim.y * s),
     r = Math.max(12, scale(aim.y * s) * 0.42);
@@ -380,6 +380,7 @@ export function draw(
   local = null,
   goal = null,
   elapsed = 0,
+  selected = null,
 ) {
   const width = canvas.clientWidth,
     height = canvas.clientHeight;
@@ -432,7 +433,13 @@ export function draw(
       });
   }
   if (g?.mine && (m.touches === 2 || (m.touches === 1 && m.power[seat])))
-    aimMarker(f, s, goal?.x ?? m.targets[seat].x, !!m.power[seat]);
+    aimMarker(
+      f,
+      s,
+      goal?.x ?? m.targets[seat].x,
+      !!m.power[seat],
+      selected ?? f.lock,
+    );
   if (trace && m?.phase === "live" && f && f.t < f.duration) trajectory(f, s);
   if (m?.phase === "live" && f?.strong) {
     for (let j = 10; j >= 1; j--) {
@@ -456,5 +463,18 @@ export function position(e, seat) {
     type: "move",
     x: ((e.clientX - r.left - w / 2) / scale(y)) * (seat % 2 ? -1 : 1),
     y,
+  };
+}
+
+export function aimPosition(e, seat) {
+  const rect = canvas.getBoundingClientRect();
+  const v = (e.clientY - rect.top) / h;
+  if (v > 0.51) return null;
+  const y = Math.max(-8, Math.sqrt(Math.max(0, 324 + 1000 * (v - 0.51))) - 18);
+  const s = seat % 2 ? -1 : 1;
+  return {
+    type: "aim",
+    x: ((e.clientX - rect.left - w / 2) / scale(y)) * s,
+    y: y * s,
   };
 }

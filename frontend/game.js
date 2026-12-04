@@ -1,5 +1,5 @@
-import { guide, destination, move } from "./physics.mjs";
-import { draw, position } from "./court.js";
+import { landing, guide, destination, move } from "./physics.mjs";
+import { aimPosition, draw, position } from "./court.js";
 const $ = (s) => document.querySelector(s);
 const paths = {
   book: "M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21",
@@ -97,7 +97,7 @@ ready.onclick = () => {
     audio ??= new AudioContext();
     audio.resume();
   }
-  send({ type: "ready" });
+  send({ type: "ready", free: free.checked });
 };
 window.addEventListener("keydown", (e) => {
   if (e.code === "Space" && !ready.hidden && !$("dialog[open]")) {
@@ -107,6 +107,12 @@ window.addEventListener("keydown", (e) => {
 });
 const canvas = $("canvas");
 const trace = $("#trace");
+const free = $("#free");
+let locked = false,
+  selected = null;
+free.onchange = () => {
+  send({ type: "free", enabled: free.checked });
+};
 let snapshotTime = 0;
 let pending,
   local,
@@ -121,6 +127,7 @@ function paint() {
     local,
     goal,
     Math.max(0, performance.now() - snapshotTime) / 1000,
+    selected,
   );
 }
 trace.onchange = paint;
@@ -132,8 +139,15 @@ function flush() {
 }
 function pointAt(e) {
   if (!m || m.bots[seat]) return;
-  pending = position(e, seat);
-  if (m.phase === "live") goal = destination(pending, seat);
+  if (locked) {
+    const aim = aimPosition(e, seat);
+    if (!aim) return;
+    pending = aim;
+    selected = landing(aim.x, aim.y, seat);
+  } else {
+    pending = position(e, seat);
+    if (m.phase === "live") goal = destination(pending, seat);
+  }
   if (performance.now() - last >= 14) flush();
   if (!frame) frame = requestAnimationFrame(tick);
 }
@@ -159,6 +173,22 @@ canvas.onpointerdown = (e) => {
   }
 };
 function sync() {
+  const active = !!(
+    m.phase === "live" &&
+    m.flight.receiver === seat &&
+    m.flight.lock
+  );
+  if (active !== locked) {
+    locked = active;
+    pending = null;
+    selected = null;
+    canvas.style.cursor = locked ? "crosshair" : "";
+    if (locked) {
+      local = { ...m.players[seat] };
+      goal = m.targets[seat];
+    }
+  }
+
   if (m.phase !== "live" || m.bots[seat]) {
     local = null;
     goal = null;
@@ -242,6 +272,10 @@ function render() {
   )
     hint.textContent =
       (m.power[seat] ? "Удар заряжен" : "Атака") + " · Мышь ← → для прицела";
+  if (g?.mine && m.flight.lock)
+    hint.textContent = m.power[seat]
+      ? "Цельтесь · Удар заряжен"
+      : "Цельтесь · ЛКМ для силы";
   const state = JSON.stringify([seat, m.started, m.bots, m.ready]);
   if (key !== state) {
     key = state;
@@ -318,6 +352,7 @@ function connect(room) {
         m.note,
         m.flight?.receiver,
         m.flight?.strong,
+        !!m.flight?.lock,
         m.power[seat],
         m.easy,
         m.touches,
