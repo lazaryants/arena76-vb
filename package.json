@@ -1,0 +1,11 @@
+{
+  "name": "arena76-vb",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "start": "node backend/server.mjs"
+  },
+  "dependencies": {
+    "ws": "8.23.1"
+  }
+}

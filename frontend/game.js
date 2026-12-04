@@ -1,0 +1,238 @@
+import { draw, position } from "./court.js";
+const $ = (s) => document.querySelector(s);
+const paths = {
+  book: "M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21",
+  pad: "M7 6H17Q21 6 22 16Q22 22 16 16H8Q2 22 2 16Q3 6 7 6ZM6 11H10M8 9V13M16 12h.2M18 10h.2",
+  expand: "M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15",
+  sound: "M3 9H7L12 5V19L7 15H3ZM16 9Q19 12 16 15M19 6Q25 12 19 18",
+  mute: "M3 9H7L12 5V19L7 15H3ZM16 9L22 15M22 9L16 15",
+  mouse: "M5 9A7 7 0 0 1 19 9V15A7 7 0 0 1 5 15ZM12 6V10",
+  click: "M5 9A7 7 0 0 1 19 9V15A7 7 0 0 1 5 15ZM12 2V11H5M9 6V8",
+  hand: "M3 12Q2 9 5 11L8 14V5Q9 2 11 5V11V3Q13 1 14 3V11V5Q16 3 17 5V12V8Q20 6 20 9V15Q20 22 13 22Q8 22 3 12Z",
+  play: "M7 4L20 12L7 20Z",
+  solo: "M8 8a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M4 21V19Q4 14 12 14T20 19V21",
+  vs: "M2 8H21L17 4M22 16H3L7 20",
+  coop: "M4 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M2 20Q2 14 8 14T14 20M15 5Q21 8 15 11M17 14Q22 15 22 20",
+  all: "M4 4H10V10H4ZM14 4H20V10H14ZM4 14H10V20H4ZM14 14H20V20H14Z",
+};
+function icon(name) {
+  return (
+    '<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' +
+    paths[name] +
+    '"/></svg></i>'
+  );
+}
+document
+  .querySelectorAll("[data-icon]")
+  .forEach((el) => (el.outerHTML = icon(el.dataset.icon)));
+let mode = 0,
+  ws,
+  m,
+  seat = 0,
+  id,
+  sound = true,
+  audio,
+  last = 0;
+const modes = [
+  ["solo", "Один игрок", "Вы и три робота"],
+  ["vs", "Друг против друга", "У каждого свой робот"],
+  ["coop", "Вместе против роботов", "Вы с другом в одной паре"],
+  ["all", "Своя компания", "До четырёх игроков"],
+];
+modes.forEach(([ic, title, desc], i) => {
+  const btn = document.createElement("button");
+  btn.innerHTML =
+    icon(ic) + "<span>" + title + "<small>" + desc + "</small></span>";
+  btn.onclick = () => {
+    mode = i;
+    [...$("#modes").children].forEach((b) =>
+      b.setAttribute("aria-pressed", b === btn),
+    );
+    $("#start").innerHTML =
+      (i ? "Создать комнату" : "Начать игру") + icon("play");
+  };
+  $("#modes").append(btn);
+});
+$("#modes button").click();
+for (let name of ["help", "rules"])
+  $("#" + name + "Btn").onclick = () => $("#" + name).showModal();
+$("#full").onclick = () =>
+  document.fullscreenElement
+    ? document.exitFullscreen()
+    : $("#arena")
+        .requestFullscreen()
+        .catch(
+          () =>
+            ($("#error").textContent = "Браузер не поддерживает полный экран"),
+        );
+$("#sound").innerHTML = icon("sound");
+$("#sound").onclick = () => {
+  sound = !sound;
+  $("#sound").innerHTML = icon(sound ? "sound" : "mute");
+};
+function beep(event) {
+  if (!sound || !audio) return;
+  const o = audio.createOscillator(),
+    g = audio.createGain(),
+    t = audio.currentTime;
+  o.frequency.value = event === "point" ? 660 : 200;
+  o.frequency.exponentialRampToValueAtTime(
+    event === "point" ? 880 : 60,
+    t + 0.1,
+  );
+  g.gain.value = 0.14;
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+  o.connect(g).connect(audio.destination);
+  o.start();
+  o.stop(t + 0.17);
+}
+function send(data) {
+  if (ws?.readyState === 1) ws.send(JSON.stringify(data));
+}
+const ready = $("#ready");
+ready.onclick = () => {
+  if (window.AudioContext) {
+    audio ??= new AudioContext();
+    audio.resume();
+  }
+  send({ type: "ready" });
+};
+window.addEventListener("keydown", (e) => {
+  if (e.code === "Space" && !ready.hidden && !$("dialog[open]")) {
+    e.preventDefault();
+    ready.click();
+  }
+});
+const canvas = $("canvas");
+canvas.onpointermove = (e) => {
+  if (m && performance.now() - last >= 18) {
+    last = performance.now();
+    send(position(e, seat));
+  }
+};
+canvas.onpointerdown = (e) => {
+  if (e.button === 0) {
+    send(position(e, seat));
+    send({ type: "power" });
+  }
+};
+let key = "";
+const team = (i) => (i % 2 ? "Б" : "А");
+function render() {
+  $("#a").textContent = m.score[0];
+  $("#b").textContent = m.score[1];
+  $("#set").textContent =
+    Math.min(3, m.sets[0] + m.sets[1] + 1) + " партия · " + m.sets.join(":");
+  ready.hidden = m.phase === "live" || m.bots[seat];
+  ready.disabled = m.phase === "ready" && m.ready[seat];
+  ready.textContent =
+    m.phase === "over"
+      ? "Реванш"
+      : ready.disabled
+        ? "Ждём остальных…"
+        : "Готов";
+  const hint = $("#hint");
+  hint.hidden = false;
+  hint.classList.toggle("live", m.phase === "live");
+  hint.textContent =
+    m.phase === "live"
+      ? m.bots[seat]
+        ? "Войдёте после розыгрыша"
+        : (m.flight.receiver === seat
+            ? "Ваш мяч"
+            : "Пара " +
+              team(m.flight.receiver) +
+              " · №" +
+              (m.flight.receiver < 2 ? 1 : 2)) +
+          " · " +
+          ["Приём", "Передача", "Атака"][m.touches]
+      : m.note ||
+        "Подаёт пара " + team(m.server) + " · №" + (m.server < 2 ? 1 : 2);
+  const state = JSON.stringify([seat, m.started, m.bots, m.ready]);
+  if (key !== state) {
+    key = state;
+    $("#seats").replaceChildren();
+    for (let i of [0, 2, 1, 3]) {
+      const b = document.createElement("button");
+      b.disabled = m.started || !m.bots[i];
+      b.style.color = i % 2 ? "#bf351e" : "#005cc4";
+      b.textContent =
+        team(i) +
+        " · №" +
+        (i < 2 ? 1 : 2) +
+        "   " +
+        (i === seat
+          ? "Вы"
+          : m.bots[i]
+            ? m.started
+              ? "Робот"
+              : "Робот · Занять"
+            : "Игрок") +
+        (!m.bots[i] && m.ready[i] ? " ✓" : "");
+      b.onclick = () => send({ type: "seat", seat: i });
+      $("#seats").append(b);
+    }
+    $("#status").textContent = m.started
+      ? "Ваша пара " + team(seat) + " играет внизу."
+      : "Можно занять место робота до первой подачи.";
+  }
+  draw(m, seat);
+}
+function connect(room) {
+  $("#error").textContent = "";
+  $("#start").disabled = true;
+  ws = new WebSocket(
+    (location.protocol === "https:" ? "wss://" : "ws://") +
+      location.host +
+      "/ws",
+  );
+  ws.onopen = () => ws.send(room || (mode === 2 ? "coop" : "doubles"));
+  ws.onmessage = (e) => {
+    const data = JSON.parse(e.data);
+    if (data.error) {
+      $("#error").textContent =
+        data.error === "full"
+          ? "В комнате уже четыре игрока."
+          : "Комната закрыта. Создайте новую.";
+      ws.close();
+      return;
+    }
+    if (data.id) {
+      id = data.id;
+      history.replaceState(null, "", "#" + id);
+      $("#setup").hidden = true;
+      $("#room").hidden = false;
+    }
+    if (data.match) {
+      seat = data.seat;
+      m = data.match;
+      m.events.forEach(beep);
+      render();
+    }
+  };
+  ws.onclose = () => {
+    $("#start").disabled = false;
+    if (!$("#error").textContent)
+      $("#error").textContent =
+        "Связь прервана. Обновите страницу для повторного входа.";
+    ready.hidden = true;
+    $("#hint").hidden = false;
+    $("#hint").textContent = $("#error").textContent;
+  };
+}
+$("#start").onclick = () => connect();
+$("#invite").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(location.href);
+    $("#invite").textContent = "Ссылка скопирована";
+    setTimeout(() => ($("#invite").textContent = "Скопировать ссылку"), 1800);
+  } catch {
+    prompt("Ссылка для друзей", location.href);
+  }
+};
+$("#leave").onclick = () => {
+  history.replaceState(null, "", "/");
+  location.reload();
+};
+new ResizeObserver(() => draw(m, seat)).observe(canvas);
+if (/^#[a-f0-9]{24}$/.test(location.hash)) connect(location.hash.slice(1));
