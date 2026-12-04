@@ -1,0 +1,84 @@
+// Animation time is relative to contact. Negative values are preparation.
+export function smooth(u) {
+  u = Math.min(1, Math.max(0, u));
+  return u * u * (3 - 2 * u);
+}
+export function stroke(m, f, incoming) {
+  if (!incoming && f.serve) return "serve";
+  const n = m.touches;
+  if (incoming)
+    return n === 0 ? "dig" : n === 1 && !m.power[f.receiver] ? "set" : "attack";
+  return n === 1 ? "dig" : n === 2 ? "set" : "attack";
+}
+export function pose(kind, t, right, side, strong = false) {
+  const mix = smooth((t + 0.42) / 0.29) * smooth((0.42 - t) / 0.28);
+  const jump =
+    kind === "attack"
+      ? Math.max(0, 1 - (t / 0.28) ** 2) * (strong ? 30 : 21)
+      : 0;
+  const bend =
+    kind === "dig"
+      ? 15 * mix
+      : kind === "set"
+        ? 6 * mix * smooth(-t / 0.18)
+        : kind === "attack"
+          ? 10 *
+            (smooth((t + 0.43) / 0.15) * smooth((-t - 0.12) / 0.16) +
+              smooth((t - 0.13) / 0.15) * smooth((0.43 - t) / 0.15))
+          : 0;
+  const follow = smooth(t / 0.22),
+    swing = smooth((t + 0.16) / 0.16);
+  const lean =
+    mix * (kind === "dig" ? side * 7 : kind === "set" ? 0 : -right * 4);
+  const shift = bend - jump;
+  const arms = [];
+  for (const d of [-1, 1]) {
+    let ex = 21 * d,
+      ey = -44,
+      hx = 24 * d,
+      hy = -33;
+    if (kind === "dig") {
+      ex = side * 16 + d * 9;
+      ey = -51 + d * side * 2;
+      hx = side * 31 + d * 3;
+      hy = -43 - 11 * swing - 12 * follow;
+    } else if (kind === "set") {
+      ex = d * 26;
+      ey = -78 - 6 * follow;
+      hx = d * 9;
+      hy = -97 - 10 * follow;
+    } else if (kind === "attack" || kind === "serve") {
+      if (d === right) {
+        ex = d * (33 - 12 * swing + 8 * follow);
+        ey = -76 - 9 * swing + 14 * follow;
+        hx = d * (23 - 6 * swing + 18 * follow);
+        hy = -61 - 48 * swing + 65 * follow;
+      } else {
+        ex = d * 29;
+        ey = -74 + 24 * swing;
+        hx = d * 26;
+        hy = -95 + 60 * swing;
+      }
+    }
+    arms.push([
+      d * 11,
+      -60,
+      21 * d + (ex - 21 * d) * mix,
+      -44 + (ey + 44) * mix,
+      24 * d + (hx - 24 * d) * mix,
+      -33 + (hy + 33) * mix,
+    ]);
+  }
+  return { kind, mix, bend, jump, lean, shift, arms };
+}
+export function hand(kind, right, side, strong) {
+  const p = pose(kind, 0, right, side, strong);
+  const a = p.arms[0],
+    b = p.arms[1],
+    single = kind === "serve" || kind === "attack";
+  const palm = right === 1 ? b : a;
+  return [
+    p.lean + (single ? palm[4] : (a[4] + b[4]) / 2),
+    p.shift + (single ? palm[5] : (a[5] + b[5]) / 2) - 9,
+  ];
+}

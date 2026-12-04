@@ -13,6 +13,7 @@ export function createGameServer(origin = "https://vb.arena76.top") {
     "style.css",
     "court.js",
     "physics.mjs",
+    "motion.mjs",
   ]) {
     const type = name.endsWith(".html")
       ? "text/html"

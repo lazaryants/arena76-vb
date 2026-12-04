@@ -1,3 +1,4 @@
+import { pose, hand, stroke, smooth } from "./motion.mjs";
 import { attackTarget, guide, reach, flightAt } from "./physics.mjs";
 const canvas = document.querySelector("canvas"),
   ctx = canvas.getContext("2d"),
@@ -207,7 +208,7 @@ function landscape() {
       );
   }
 }
-function player(x, y, i, me, back, bot, active) {
+function player(x, y, i, me, back, motion, active) {
   c.save();
   c.translate(X(x, y), Y(y));
   const size = scale(y) / 50;
@@ -227,13 +228,39 @@ function player(x, y, i, me, back, bot, active) {
     c.lineWidth = 3;
     c.stroke();
   }
-  for (let d of [-1, 1]) {
-    line([d * 7, -35, d * 14, -20, d * 17, -4, d * 20, -2], skin, 9);
-    line([d * 8, -32, d * 15, -21, d * 18, -6], light, 5);
-    line([d * 11, -60, d * 21, -44, d * 24, -33], skin, 9);
-    line([d * 11, -61, d * 21, -45, d * 24, -35], light, 6);
-    line([d * 6, -40, d * 10, -30], "#122f54", 15);
+  for (const d of [-1, 1]) {
+    const spread = 17 + motion.bend * 0.48,
+      foot = -3 - motion.jump;
+    const thigh = d * (14 + motion.bend * 0.72),
+      knee = -20 + motion.bend * 0.38 - motion.jump;
+    const hip = d * 7 + motion.lean,
+      waist = -35 + motion.shift;
+    line(
+      [hip, waist, thigh, knee, d * spread, foot, d * (spread + 4), foot + 1],
+      skin,
+      9,
+    );
+    line([hip, waist, thigh, knee - 1, d * spread, foot - 2], light, 5);
+    line(
+      [hip, -40 + motion.shift, hip * 0.52 + thigh * 0.48, -29 + motion.shift],
+      "#122f54",
+      15,
+    );
   }
+  c.translate(motion.lean, motion.shift);
+  function arms() {
+    for (const a of motion.arms) {
+      line(a, skin, 9);
+      line(
+        a.map((v, k) => (k % 2 ? v - 1 : v)),
+        light,
+        6,
+      );
+      oval(a[4], a[5], 5, 5.6, light);
+    }
+  }
+  const frontArms = !back && motion.kind === "dig" && motion.mix > 0.1;
+  if (!frontArms) arms();
   line([-15, -38, -16, -62, -7, -67, 7, -67, 16, -62, 15, -38], dark, 1, true);
   line([-12, -42, -14, -63, -6, -67, 6, -67, 13, -62, 10, -41], shirt, 1, true);
   oval(0, -67, 7, 5, skin);
@@ -250,7 +277,8 @@ function player(x, y, i, me, back, bot, active) {
   c.fillStyle = "white";
   c.font = "bold 17px Arial";
   c.fillText(i < 2 ? "1" : "2", 0, -46);
-  if (me && !active) {
+  if (frontArms) arms();
+  if (me && !active && motion.mix < 0.1) {
     c.fillStyle = "#075ad7";
     c.beginPath();
     c.roundRect(-22, -123, 44, 21, 9);
@@ -272,11 +300,56 @@ function projected(b, s) {
     ),
   ];
 }
-function trajectory(f, s) {
+// Tie the visual arc to the players' hands without changing the simulation.
+const rest = pose("idle", 0, 1, 1);
+function animation(m, f, s, ps) {
+  const motions = Array(4).fill(rest);
+  const contacts = [];
+  if (m?.phase === "live" && f) {
+    for (const incoming of [false, true]) {
+      const i = incoming ? f.receiver : m.last,
+        p = incoming ? ps[i] : (f.striker ?? ps[i]);
+      if (!p) continue;
+      const time = incoming ? f.t - f.duration : f.t;
+      const point = incoming ? flightAt(f, f.duration) : f.from;
+      const distance = Math.hypot(p.x - point.x, p.y - point.y);
+      const kind = stroke(m, f, incoming),
+        right = i % 2 === 0 ? s : -s;
+      // Keep the forearms on one side while the player moves through the target.
+      const side = right;
+      const strong = incoming ? !!m.power[i] : !!f.strong;
+      if (time >= -0.43 && time <= 0.43 && (!incoming || distance < 1.8))
+        motions[i] = pose(kind, time, right, side, strong);
+      const [dx, dy] = hand(kind, right, side, strong),
+        size = scale(p.y * s) / 50;
+      const [px, py] = projected(point, s);
+      const weight = incoming
+        ? smooth((1.45 - distance) / 0.33) *
+          smooth(1 - Math.max(0, time) / 0.11)
+        : 1;
+      contacts.push({
+        time: incoming ? f.duration : 0,
+        x: (X(p.x * s, p.y * s) + dx * size - px) * weight,
+        y: (Y(p.y * s) + dy * size - py) * weight,
+      });
+    }
+  }
+  function screen(t) {
+    const result = projected(flightAt(f, t), s);
+    for (const hit of contacts) {
+      const w = smooth(1 - Math.abs(t - hit.time) / 0.29);
+      result[0] += hit.x * w;
+      result[1] += hit.y * w;
+    }
+    return result;
+  }
+  return { motions, screen };
+}
+function trajectory(f, screen) {
   const points = [];
   for (let i = 0; i <= 40; i++) {
     const t = f.t + ((f.duration - f.t) * i) / 40;
-    points.push(...projected(flightAt(f, t), s));
+    points.push(...screen(t));
   }
   c.save();
   c.lineCap = "round";
@@ -285,7 +358,7 @@ function trajectory(f, s) {
   line(points, f.strong ? "#ffb220" : "white", 2.5);
   c.restore();
 }
-function target(f, s, g) {
+function target(f, s, g, screen) {
   const x = f.x * s,
     y = f.y * s,
     px = X(x, y),
@@ -314,7 +387,7 @@ function target(f, s, g) {
   c.strokeStyle = color;
   c.lineWidth = 3;
   c.stroke();
-  const end = projected(flightAt(f, f.duration), s);
+  const end = screen(f.duration);
   c.setLineDash([3, 5]);
   line([...end, px, py], color, 2);
   c.setLineDash([]);
@@ -325,9 +398,9 @@ function target(f, s, g) {
   }
   c.restore();
 }
-function ball(x, y, z) {
+function ball(x, y, z, visual) {
   const r = scale(y) * 0.175,
-    [px, py] = projected({ x, y, z }, 1);
+    [px, py] = visual ?? projected({ x, y, z }, 1);
   oval(px, Y(y), r * 0.92, r * 0.36, "#71451766");
   c.save();
   c.translate(px, py);
@@ -346,7 +419,7 @@ function ball(x, y, z) {
   }
   c.restore();
 }
-function aimMarker(f, s, cursor, strong, selected) {
+function aimMarker(f, s, cursor, strong, selected, playerPos, motion) {
   const aim = selected ?? attackTarget(f, cursor, strong);
   const x = X(aim.x * s, aim.y * s),
     y = Y(aim.y * s),
@@ -355,6 +428,13 @@ function aimMarker(f, s, cursor, strong, selected) {
     startY = Y(f.y * s);
   const color = strong ? "#d84008" : "#005acc";
   c.save();
+  const py = playerPos.y * s,
+    k = scale(py) / 50;
+  const headX = X(playerPos.x * s, py) + motion.lean * k,
+    headY = Y(py) + (motion.shift - 78) * k;
+  const separation = Math.hypot(x - headX, y - headY);
+  c.globalAlpha = 0.33 + 0.67 * smooth((separation - r - 12 * k) / (20 * k));
+
   c.setLineDash([6, 7]);
   line([startX, startY, x, y], "#ffffffbd", 4);
   line([startX, startY, x, y], color, 2);
@@ -400,7 +480,7 @@ export function draw(
   const s = seat % 2 ? -1 : 1,
     flight = m?.flight;
   const f =
-    flight?.strong && m.phase === "live"
+    flight && m.phase === "live"
       ? { ...flight, t: flight.t + Math.min(0.025, elapsed) }
       : flight;
   const g = guide(m, seat);
@@ -411,13 +491,16 @@ export function draw(
     { x: 1.8, y: -3.6 },
   ];
   const b =
-    f?.strong && m.phase === "live"
+    f && m.phase === "live"
       ? flightAt(f, f.t)
       : m?.ball || { x: -2.45, y: 5.9, z: 1.07 };
+  const players = ps.map((p, i) => (i === seat && local ? local : p));
+  const { motions, screen } = animation(m, f, s, players);
   for (let near of [false, true]) {
     if (near) c.drawImage(net, 0, 0, w, h);
-    if (near && g) target(f, s, g);
-    ps.map((p, i) => ({ ...(i === seat && local ? local : p), i }))
+    if (near && g) target(f, s, g, screen);
+    players
+      .map((p, i) => ({ ...p, i }))
       .sort((a, b) => s * (a.y - b.y))
       .forEach(({ x, y, i }) => {
         if (y * s > 0 === near)
@@ -427,7 +510,7 @@ export function draw(
             i,
             seat === i,
             near,
-            m?.bots[i],
+            motions[i],
             f?.receiver === i,
           );
       });
@@ -439,18 +522,21 @@ export function draw(
       goal?.x ?? m.targets[seat].x,
       !!m.power[seat],
       selected ?? f.lock,
+      players[seat],
+      motions[seat],
     );
-  if (trace && m?.phase === "live" && f && f.t < f.duration) trajectory(f, s);
+  if (trace && m?.phase === "live" && f && f.t < f.duration)
+    trajectory(f, screen);
   if (m?.phase === "live" && f?.strong) {
     for (let j = 10; j >= 1; j--) {
       const t = f.t - j * 0.014;
       if (t < 0) continue;
-      const pos = projected(flightAt(f, t), s),
+      const pos = screen(t),
         r = scale(b.y * s) * 0.19 * (1 - j / 12);
       oval(...pos, r, r, "rgba(255,91,18," + (1 - j / 12) + ")");
     }
   }
-  ball(b.x * s, b.y * s, b.z);
+  ball(b.x * s, b.y * s, b.z, m?.phase === "live" ? screen(f.t) : null);
 }
 export function position(e, seat) {
   const r = canvas.getBoundingClientRect(),

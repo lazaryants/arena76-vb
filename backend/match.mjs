@@ -184,7 +184,7 @@ function launch(m, i, f) {
       : [1 - (i % 2), 3 - (i % 2)].sort(
           (a, b) => dist(m.players[a], f) - dist(m.players[b], f),
         )[0];
-  m.flight = { ...f, t: 0, receiver };
+  m.flight = { ...f, t: 0, receiver, striker: { ...m.players[i] } };
   if (!m.easy && m.bots[receiver] && f.y * s < 0) {
     const reaction = f.strong
       ? 0.49 + Math.random() * 0.34
