@@ -117,3 +117,53 @@ for (const mode of ["doubles", "coop"])
     await until(sockets[0], (d) => d.match?.bots[second.seat]);
     assert.equal((await join(id)).seat, second.seat);
   });
+import {
+  move,
+  flightAt,
+  destination,
+  guide,
+  reach,
+} from "../frontend/physics.mjs";
+test("Прогноз и сервер используют одну траекторию", () => {
+  const m = newMatch();
+  input(m, 0, { type: "ready" });
+  step(m, 1 / 120);
+  for (let j = 0; j < 100; j++) step(m, 1 / 120);
+  assert.deepEqual(m.ball, flightAt(m.flight, m.flight.t));
+  const f = m.flight,
+    b = flightAt(f, f.duration);
+  assert.ok(
+    Math.abs(b.x - f.x) < 1e-8 && Math.abs(b.y - f.y) < 1e-8 && b.z === 1.95,
+  );
+});
+test("Зона приёма для обеих сторон и напарника", () => {
+  for (let i of [0, 1, 2, 3]) {
+    const m = newMatch();
+    m.phase = "live";
+    m.bots[i] = false;
+    m.flight = { x: 0, y: i % 2 ? -4 : 4, receiver: i, t: 0.1, duration: 1 };
+    m.players[i] = { x: reach - 0.01, y: m.flight.y };
+    assert.ok(guide(m, i).inside);
+    m.players[i].x = reach + 0.01;
+    assert.equal(guide(m, i).inside, false);
+    assert.equal(guide(m, i ^ 2).mine, false);
+    assert.equal(guide(m, i ^ 1), null);
+    m.flight.x = 4.1;
+    assert.equal(guide(m, i).out, true);
+    m.flight.t = 1.1;
+    assert.equal(guide(m, i), null);
+  }
+});
+test("Перемещение на клиенте и сервере совпадает при разных частотах кадров", () => {
+  const m = newMatch();
+  input(m, 0, { type: "ready" });
+  step(m, 1 / 120);
+  const msg = { type: "move", x: 4, y: 0.5 };
+  input(m, 0, msg);
+  const p = { ...m.players[0] };
+  for (let j = 0; j < 30; j++) move(p, destination(msg, 0), 1 / 60);
+  for (let j = 0; j < 60; j++) step(m, 1 / 120);
+  assert.ok(Math.hypot(p.x - m.players[0].x, p.y - m.players[0].y) < 1e-8);
+  move(p, destination(msg, 0), 2);
+  assert.deepEqual(p, { x: 4, y: 0.5 });
+});

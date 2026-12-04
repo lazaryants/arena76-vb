@@ -1,3 +1,4 @@
+import { guide, destination, move } from "./physics.mjs";
 import { draw, position } from "./court.js";
 const $ = (s) => document.querySelector(s);
 const paths = {
@@ -104,19 +105,70 @@ window.addEventListener("keydown", (e) => {
   }
 });
 const canvas = $("canvas");
-canvas.onpointermove = (e) => {
-  if (m && performance.now() - last >= 18) {
-    last = performance.now();
-    send(position(e, seat));
+const trace = $("#trace");
+let pending,
+  local,
+  goal,
+  frame = 0,
+  previous = 0;
+function paint() {
+  draw(m, seat, trace.checked, local);
+}
+trace.onchange = paint;
+function flush() {
+  if (!pending) return;
+  last = performance.now();
+  send(pending);
+  pending = null;
+}
+function pointAt(e) {
+  if (!m || m.bots[seat]) return;
+  pending = position(e, seat);
+  if (m.phase === "live") goal = destination(pending, seat);
+  if (performance.now() - last >= 14) flush();
+  if (!frame) frame = requestAnimationFrame(tick);
+}
+function tick(now) {
+  frame = 0;
+  if (pending && now - last >= 14) flush();
+  if (local && goal) {
+    move(local, goal, Math.min(0.05, Math.max(0, now - previous) / 1000));
   }
-};
+  previous = now;
+  paint();
+  if (local || pending) frame = requestAnimationFrame(tick);
+}
+canvas.onpointermove = pointAt;
 canvas.onpointerdown = (e) => {
   if (e.button === 0) {
-    send(position(e, seat));
+    pointAt(e);
+    flush();
     send({ type: "power" });
   }
 };
-let key = "";
+function sync() {
+  if (m.phase !== "live" || m.bots[seat]) {
+    local = null;
+    goal = null;
+  } else if (!local) {
+    local = { ...m.players[seat] };
+    goal = m.targets[seat];
+    previous = performance.now();
+  } else {
+    // Keep local input responsive while older snapshots are in transit.
+    const p = m.players[seat],
+      a = m.targets[seat];
+    if (
+      a.x === goal.x &&
+      a.y === goal.y &&
+      Math.hypot(p.x - a.x, p.y - a.y) < 0.01
+    )
+      local = { ...p };
+  }
+  if (!frame) frame = requestAnimationFrame(tick);
+}
+let key = "",
+  hud = "";
 const team = (i) => (i % 2 ? "Б" : "А");
 function render() {
   $("#a").textContent = m.score[0];
@@ -134,20 +186,26 @@ function render() {
   const hint = $("#hint");
   hint.hidden = false;
   hint.classList.toggle("live", m.phase === "live");
-  hint.textContent =
-    m.phase === "live"
-      ? m.bots[seat]
-        ? "Войдёте после розыгрыша"
-        : (m.flight.receiver === seat
-            ? "Ваш мяч"
-            : "Пара " +
-              team(m.flight.receiver) +
-              " · №" +
-              (m.flight.receiver < 2 ? 1 : 2)) +
-          " · " +
-          ["Приём", "Передача", "Атака"][m.touches]
-      : m.note ||
-        "Подаёт пара " + team(m.server) + " · №" + (m.server < 2 ? 1 : 2);
+  const g = guide(m, seat);
+  hint.textContent = g?.out
+    ? "Мяч за линией"
+    : g?.mine
+      ? (g.inside ? "На месте · Ждите мяч" : "Ваш мяч · Кольцо на крестик") +
+        " · " +
+        ["Приём", "Передача", "Атака"][m.touches]
+      : m.phase === "live"
+        ? m.bots[seat]
+          ? "Войдёте после розыгрыша"
+          : (m.flight.receiver === seat
+              ? "Ваш мяч"
+              : "Пара " +
+                team(m.flight.receiver) +
+                " · №" +
+                (m.flight.receiver < 2 ? 1 : 2)) +
+            " · " +
+            ["Приём", "Передача", "Атака"][m.touches]
+        : m.note ||
+          "Подаёт пара " + team(m.server) + " · №" + (m.server < 2 ? 1 : 2);
   const state = JSON.stringify([seat, m.started, m.bots, m.ready]);
   if (key !== state) {
     key = state;
@@ -176,7 +234,7 @@ function render() {
       ? "Ваша пара " + team(seat) + " играет внизу."
       : "Можно занять место робота до первой подачи.";
   }
-  draw(m, seat);
+  sync();
 }
 function connect(room) {
   $("#error").textContent = "";
@@ -207,10 +265,29 @@ function connect(room) {
       seat = data.seat;
       m = data.match;
       m.events.forEach(beep);
-      render();
+      const next = JSON.stringify([
+        seat,
+        m.phase,
+        m.score,
+        m.sets,
+        m.bots,
+        m.ready,
+        m.server,
+        m.note,
+        m.flight?.receiver,
+        m.touches,
+        guide(m, seat),
+      ]);
+      if (next !== hud) {
+        hud = next;
+        render();
+      } else if (m.phase === "live") sync();
     }
   };
   ws.onclose = () => {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    local = goal = pending = null;
     $("#start").disabled = false;
     if (!$("#error").textContent)
       $("#error").textContent =
@@ -234,5 +311,5 @@ $("#leave").onclick = () => {
   history.replaceState(null, "", "/");
   location.reload();
 };
-new ResizeObserver(() => draw(m, seat)).observe(canvas);
+new ResizeObserver(paint).observe(canvas);
 if (/^#[a-f0-9]{24}$/.test(location.hash)) connect(location.hash.slice(1));

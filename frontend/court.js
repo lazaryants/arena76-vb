@@ -1,3 +1,4 @@
+import { guide, reach, flightAt } from "./physics.mjs";
 const canvas = document.querySelector("canvas"),
   ctx = canvas.getContext("2d"),
   bg = document.createElement("canvas"),
@@ -261,16 +262,75 @@ function player(x, y, i, me, back, bot, active) {
   }
   c.restore();
 }
+function projected(b, s) {
+  const y = b.y * s;
+  return [
+    X(b.x * s, y),
+    Math.max(
+      Math.min(86, h * 0.18),
+      Y(y) - scale(y) * (Math.min(b.z, 2.43) + Math.max(0, b.z - 2.43) * 0.35),
+    ),
+  ];
+}
+function trajectory(f, s) {
+  const points = [];
+  for (let i = 0; i <= 40; i++) {
+    const t = f.t + ((f.duration - f.t) * i) / 40;
+    points.push(...projected(flightAt(f, t), s));
+  }
+  c.save();
+  c.lineCap = "round";
+  c.setLineDash([4, 8]);
+  line(points, "#143357bb", 5);
+  line(points, "white", 2.5);
+  c.restore();
+}
+function target(f, s, g) {
+  const x = f.x * s,
+    y = f.y * s,
+    px = X(x, y),
+    py = Y(y);
+  const color = g.out
+    ? "#ba3030"
+    : g.inside
+      ? "#00804b"
+      : g.mine
+        ? "#ce5200"
+        : "#185198";
+  c.save();
+  c.beginPath();
+  for (let i = 0; i <= 64; i++) {
+    const a = (i * Math.PI) / 32,
+      r = g.mine ? reach : 0.49,
+      yy = y + r * Math.sin(a);
+    c.lineTo(X(x + r * Math.cos(a), yy), Y(yy));
+  }
+  c.closePath();
+  c.fillStyle = g.inside ? "#00cf7460" : g.mine ? "#ff931755" : color + "22";
+  c.fill();
+  c.lineWidth = 5;
+  c.strokeStyle = "white";
+  c.stroke();
+  c.strokeStyle = color;
+  c.lineWidth = 3;
+  c.stroke();
+  const end = projected(flightAt(f, f.duration), s);
+  c.setLineDash([3, 5]);
+  line([...end, px, py], color, 2);
+  c.setLineDash([]);
+  oval(...end, 5, 5, color);
+  for (const width of [5, 2.5]) {
+    line([px - 9, py, px + 9, py], width === 5 ? "white" : color, width);
+    line([px, py - 9, px, py + 9], width === 5 ? "white" : color, width);
+  }
+  c.restore();
+}
 function ball(x, y, z) {
   const r = scale(y) * 0.175,
-    px = X(x, y),
-    py =
-      Y(y) -
-      Math.min(z, 2.43) * scale(y) -
-      Math.max(0, z - 2.43) * scale(y) * 0.35;
+    [px, py] = projected({ x, y, z }, 1);
   oval(px, Y(y), r * 0.92, r * 0.36, "#71451766");
   c.save();
-  c.translate(px, Math.max(py, Math.min(86, h * 0.18)));
+  c.translate(px, py);
   c.rotate(x + y);
   oval(0, 0, r, r, "white");
   c.clip();
@@ -286,7 +346,7 @@ function ball(x, y, z) {
   }
   c.restore();
 }
-export function draw(m, seat) {
+export function draw(m, seat, trace = true, local = null) {
   const width = canvas.clientWidth,
     height = canvas.clientHeight;
   if (width !== w || height !== h) {
@@ -304,23 +364,7 @@ export function draw(m, seat) {
   c.drawImage(bg, 0, 0, w, h);
   const s = seat % 2 ? -1 : 1,
     f = m?.flight;
-  if (f && f.y * s > 0) {
-    c.setLineDash([5, 4]);
-    c.beginPath();
-    c.ellipse(
-      X(f.x * s, f.y * s),
-      Y(f.y * s),
-      unit * 0.5,
-      unit * 0.19,
-      0,
-      0,
-      7,
-    );
-    c.strokeStyle = "#185198";
-    c.lineWidth = 3;
-    c.stroke();
-    c.setLineDash([]);
-  }
+  const g = guide(m, seat);
   const ps = m?.players || [
     { x: -1.9, y: 5.9 },
     { x: -1.85, y: -5.2 },
@@ -330,7 +374,8 @@ export function draw(m, seat) {
   const b = m?.ball || { x: -2.45, y: 5.9, z: 1.07 };
   for (let near of [false, true]) {
     if (near) c.drawImage(net, 0, 0, w, h);
-    ps.map((p, i) => ({ ...p, i }))
+    if (near && g) target(f, s, g);
+    ps.map((p, i) => ({ ...(i === seat && local ? local : p), i }))
       .sort((a, b) => s * (a.y - b.y))
       .forEach(({ x, y, i }) => {
         if (y * s > 0 === near)
@@ -345,6 +390,7 @@ export function draw(m, seat) {
           );
       });
   }
+  if (trace && m?.phase === "live" && f && f.t < f.duration) trajectory(f, s);
   ball(b.x * s, b.y * s, b.z);
 }
 export function position(e, seat) {

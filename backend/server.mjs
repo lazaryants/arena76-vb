@@ -7,7 +7,13 @@ import { WebSocketServer } from "ws";
 
 export function createGameServer(origin = "https://vb.arena76.top") {
   const files = new Map();
-  for (const name of ["index.html", "game.js", "style.css", "court.js"]) {
+  for (const name of [
+    "index.html",
+    "game.js",
+    "style.css",
+    "court.js",
+    "physics.mjs",
+  ]) {
     const type = name.endsWith(".html")
       ? "text/html"
       : name.endsWith(".css")

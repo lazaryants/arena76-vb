@@ -1,3 +1,10 @@
+import {
+  move,
+  speed,
+  destination,
+  flightAt,
+  inZone,
+} from "../frontend/physics.mjs";
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const sign = (i) => (i % 2 ? -1 : 1);
 const spawn = (i) => ({ x: i < 2 ? -2 : 2, y: sign(i) * 5 });
@@ -50,11 +57,7 @@ export function input(m, i, msg) {
   }
   if (msg.type === "move" && Number.isFinite(msg.x) && Number.isFinite(msg.y)) {
     m.aim[i] = clamp(msg.x, -4, 4);
-    if (m.phase === "live")
-      m.targets[i] = {
-        x: clamp(msg.x, -5, 5),
-        y: sign(i) * clamp(Math.abs(msg.y), 0.35, 9),
-      };
+    if (m.phase === "live") m.targets[i] = destination(msg, i);
   }
   if (msg.type === "power" && m.phase === "live") m.power[i] = 0.55;
 }
@@ -143,18 +146,13 @@ export function step(m, dt) {
           ? f
           : { x: i < 2 ? -1.9 : 1.9, y: s * (s * f.y > 0 ? 2 : 4.6) };
     }
-    const d = dist(p, target),
-      k = Math.min(1, (dt * (m.bots[i] ? 4.25 : 6.5)) / (d || 1));
-    p.x += (target.x - p.x) * k;
-    p.y += (target.y - p.y) * k;
+    move(p, target, dt, m.bots[i] ? 4.25 : speed);
     m.power[i] = Math.max(0, (m.power[i] || 0) - dt);
   });
   f.t += dt;
   const u = f.t / f.duration,
     prev = b.y;
-  b.x = f.from.x + (f.x - f.from.x) * u;
-  b.y = f.from.y + (f.y - f.from.y) * u;
-  b.z = f.from.z + (1.95 - f.from.z) * u + 4.905 * f.t * (f.duration - f.t);
+  Object.assign(b, flightAt(f, f.t));
   if (prev * b.y <= 0 && (b.z < 2.43 || Math.abs(b.x) > 4))
     return point(m, 1 - (m.last % 2), "Сетка");
   if (
@@ -165,7 +163,7 @@ export function step(m, dt) {
     b.y * f.y > 0
   ) {
     const candidates = [b.y > 0 ? 0 : 1, b.y > 0 ? 2 : 3].filter(
-      (i) => i !== m.last && dist(m.players[i], b) < 1.12,
+      (i) => i !== m.last && inZone(m.players[i], b),
     );
     if (candidates.length)
       return hit(
