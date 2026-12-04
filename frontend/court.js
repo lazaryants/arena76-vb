@@ -1,3 +1,4 @@
+import { kit, skinFor } from "./kit.mjs";
 import { descent, arc, pose, hand, stroke, smooth } from "./motion.mjs";
 import { attackTarget, guide, reach, flightAt } from "./physics.mjs";
 const canvas = document.querySelector("canvas"),
@@ -99,6 +100,52 @@ function landscape() {
       -0.12,
     );
   }
+  // The surf, sand ripples and footprints are baked into the background.
+  for (let j = 0; j < 3; j++) {
+    const pts = [];
+    for (let x = 0; x <= w + 3; x += 3)
+      pts.push(
+        x,
+        h *
+          (0.222 +
+            j * 0.004 +
+            0.002 * Math.sin(x / 33) +
+            0.0018 * Math.sin(x / 12 + j)) +
+          random() * 1.5,
+      );
+    line(pts, j === 2 ? "#ffffffdb" : "#ffffff8a", 1.4 + j * 0.65);
+  }
+  for (let j = 0; j < 670; j++) {
+    let x = random() * w,
+      y = (0.245 + 0.75 * random()) * h;
+    const length = 3 + random() * random() * 32;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.quadraticCurveTo(x + length * 0.5, y + 2, x + length, y - 1);
+    c.strokeStyle = j % 2 ? "#fff5d749" : "#c7803020";
+    c.lineWidth = 0.6 + random();
+    c.stroke();
+  }
+  for (let side of [-1, 1]) {
+    for (let j = 0; j < 17; j++) {
+      const t = j / 17;
+      c.save();
+      c.translate(
+        w * (0.5 + side * (0.36 + 0.067 * t + 0.02 * Math.sin(6 * t))) +
+          (j % 2 ? 6 : -6),
+        h * (0.4 + 0.58 * t),
+      );
+      const k = 0.45 + t * 0.65;
+      c.scale(k, k);
+      c.rotate(side * 0.29 + (j % 2 ? 0.15 : -0.15));
+      oval(0, 4, 3.6, 4.7, "#b16c2e33");
+      oval(0, -3, 4.6, 4.5, "#b16c2e30");
+      for (let n = 0; n < 5; n++)
+        oval(-4 + n * 2, -8 + Math.abs(2 - n) * 0.55, 1, 1.15, "#af632b40");
+      oval(-0.4, 6, 2.8, 1, "#ffefc760");
+      c.restore();
+    }
+  }
   for (let side of [0, 1]) {
     c.save();
     c.translate(side * w, 0);
@@ -123,6 +170,32 @@ function landscape() {
         true,
       );
     }
+    // A pair of striped beach chairs under the canopy.
+    for (const cx of [-29, 23]) {
+      c.save();
+      c.translate(cx, 3);
+      oval(5, 1, 18, 2.5, "#91470c30");
+      line(
+        [-10, -17, -6, -5, 9, -5, 6, -17],
+        side ? "#077fbd" : "#e95b39",
+        1,
+        true,
+      );
+      for (let k = 0; k < 4; k++)
+        line([-8 + k * 4, -17, -5 + k * 4, -5], "#fff5d8", 1.9);
+      line([-11, -18, -6, -5, 13, -4], "#fff9ec", 2);
+      line([6, -18, 10, -5, 6, 1], "#ae723a", 1.6);
+      line([-6, -5, -10, 1], "#ae723a", 1.6);
+      c.restore();
+    }
+    for (let i = 0; i < 6; i++)
+      oval(
+        -52.5 + 19 * i,
+        -32 + Math.abs(i - 2.5) * 2,
+        9.6,
+        3.5,
+        i % 2 ? "#fff8e4" : side ? "#076aaa" : "#df4b25",
+      );
     c.restore();
   }
   for (let side of [0, 1]) {
@@ -174,6 +247,24 @@ function landscape() {
       "#a9654040",
       unit * 0.15,
     );
+  line(edge, "#50b6ff", Math.max(0.65, unit * 0.012));
+  for (const x of [-4, 4])
+    for (const y of [-8, 8]) {
+      const radius = scale(y) * 0.046;
+      oval(X(x, y), Y(y), radius, radius * 0.75, "#06449b");
+      oval(X(x, y), Y(y), radius * 0.48, radius * 0.39, "#dbeaf7");
+    }
+  for (let k = 0; k < 3; k++)
+    line(
+      [
+        X(-4.5, 0) + k * 3,
+        Y(0) + unit * 0.44 + k * 3,
+        X(4.5, 0) + k * 3,
+        Y(0) + unit * 0.44 + k * 3,
+      ],
+      "#a6671e12",
+      2,
+    );
   surface(net);
   const y = Y(0),
     top = y - unit * 2.43,
@@ -195,6 +286,32 @@ function landscape() {
     let x = X(4.65 * i, 0);
     line([x, y, x, top - unit * 0.14], "#0a488b", unit * 0.16);
     line([x - 1, y - 2, x - 1, top - unit * 0.14], "#097bce", unit * 0.1);
+    const pad = unit * 0.24;
+    const shade = c.createLinearGradient(x - pad / 2, 0, x + pad / 2, 0);
+    shade.addColorStop(0, "#0357a4");
+    shade.addColorStop(0.33, "#168bd9");
+    shade.addColorStop(1, "#063e85");
+    c.fillStyle = shade;
+    c.beginPath();
+    c.roundRect(x - pad / 2, top + 0.4 * unit, pad, y - top - 0.4 * unit, 3);
+    c.fill();
+    for (const dy of [0.53, 2.26])
+      line(
+        [x - pad / 2, top + unit * dy, x + pad / 2, top + unit * dy],
+        "#6ccfff",
+        1.5,
+      );
+    if (unit >= 40) {
+      c.save();
+      c.translate(x, top + unit * 1.41);
+      c.rotate(-Math.PI / 2);
+      c.fillStyle = "#ffffff";
+      c.textAlign = "center";
+      c.font = "italic 900 " + unit * 0.145 + "px Arial";
+      c.fillText("АРЕНА76", 0, unit * 0.05);
+      c.restore();
+    }
+    oval(x, y, pad * 0.9, pad * 0.19, "#ce8d4766");
     for (let k = 0; k < 8; k++)
       line(
         [
@@ -208,26 +325,30 @@ function landscape() {
       );
   }
 }
-function player(x, y, i, me, back, motion, active) {
-  c.save();
-  c.translate(X(x, y), Y(y));
-  const size = scale(y) / 50;
-  c.scale(size, size);
-  c.lineCap = "round";
-  c.lineJoin = "round";
-  const shirt = i % 2 ? "#ff5038" : "#0874f9",
-    dark = i % 2 ? "#ba2925" : "#003ea8",
-    skin = i < 2 ? "#ce7946" : "#995035",
-    light = i < 2 ? "#ffb572" : "#d5824e",
-    hair = i < 2 ? "#412637" : "#242133";
-  oval(13, 1, 32, 6, "#8f55254a", 0.1);
-  if (me || active) {
-    c.beginPath();
-    c.ellipse(0, 0, 27, 9, 0, 0, Math.PI * 2);
-    c.strokeStyle = me ? "white" : "#ffb600";
-    c.lineWidth = 3;
-    c.stroke();
+const stills = new Map();
+function standing(i, girl, back) {
+  const id = i * 4 + Number(girl) * 2 + Number(back);
+  if (!stills.has(id)) {
+    const layer = document.createElement("canvas");
+    layer.width = 192;
+    layer.height = 342;
+    const previous = c;
+    try {
+      c = layer.getContext("2d");
+      c.scale(3, 3);
+      c.translate(32, 106);
+      c.lineCap = c.lineJoin = "round";
+      body(i, girl, back, rest);
+      stills.set(id, layer);
+    } finally {
+      c = previous;
+    }
   }
+  return stills.get(id);
+}
+function body(i, girl, back, motion) {
+  const [skin, light] = skinFor(i);
+  const accent = i % 2 ? "#ffbe76" : "#68e7ff";
   c.translate(motion.stepX ?? 0, motion.stepY ?? 0);
   for (const d of [-1, 1]) {
     const spread = 17 + motion.bend * 0.48,
@@ -244,9 +365,24 @@ function player(x, y, i, me, back, motion, active) {
     line([hip, waist, thigh, knee - 1, d * spread, foot - 2], light, 5);
     line(
       [hip, -40 + motion.shift, hip * 0.52 + thigh * 0.48, -29 + motion.shift],
-      "#122f54",
-      15,
+      girl ? (i % 2 ? "#a71a3c" : "#06489c") : "#112d51",
+      girl ? 13 : 15,
     );
+  }
+  for (const d of [-1, 1]) {
+    const x = d * 7 + motion.lean,
+      tip = x * 0.52 + d * (14 + motion.bend * 0.72) * 0.48;
+    line(
+      [x + d * 5, -39 + motion.shift, tip + d * 5, -29 + motion.shift],
+      accent,
+      1.6,
+    );
+    if (girl)
+      line(
+        [tip - d * 4, -25 + motion.shift, tip + d * 5, -28 + motion.shift],
+        "#fff",
+        1.7,
+      );
   }
   c.translate(motion.lean, motion.shift);
   function arms() {
@@ -262,23 +398,26 @@ function player(x, y, i, me, back, motion, active) {
   }
   const frontArms = !back && motion.kind === "dig" && motion.mix > 0.1;
   if (!frontArms) arms();
-  line([-15, -38, -16, -62, -7, -67, 7, -67, 16, -62, 15, -38], dark, 1, true);
-  line([-12, -42, -14, -63, -6, -67, 6, -67, 13, -62, 10, -41], shirt, 1, true);
-  oval(0, -67, 7, 5, skin);
-  oval(0, -77, 14, 14, light);
-  oval(-1, -84, 15, back ? 10 : 6, hair);
-  if (back) {
-    oval(0, -78, 14, 11, hair);
-    oval(-4, -87, 7, 3, "#ffffff21");
-  } else {
-    for (let a of [-5, 5]) oval(a, -76, 1.5, 2, "#291c24");
-    line([-3, -70, 2, -70], "#823930", 1.4);
-  }
-  c.textAlign = "center";
-  c.fillStyle = "white";
-  c.font = "bold 17px Arial";
-  c.fillText(i < 2 ? "1" : "2", 0, -46);
+  c.drawImage(kit(i, girl, back), -32, -110, 64, 80);
   if (frontArms) arms();
+}
+function player(x, y, i, me, back, motion, active, girl) {
+  c.save();
+  c.translate(X(x, y), Y(y));
+  const size = scale(y) / 50;
+  c.scale(size, size);
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  oval(13, 1, 32, 6, "#8f55254a", 0.1);
+  if (me || active) {
+    c.beginPath();
+    c.ellipse(0, 0, 27, 9, 0, 0, Math.PI * 2);
+    c.strokeStyle = me ? "white" : "#ffb600";
+    c.lineWidth = 3;
+    c.stroke();
+  }
+  if (motion === rest) c.drawImage(standing(i, girl, back), -32, -106, 64, 114);
+  else body(i, girl, back, motion);
   if (me && !active && motion.mix < 0.1) {
     c.fillStyle = "#075ad7";
     c.beginPath();
@@ -484,6 +623,7 @@ export function draw(
   goal = null,
   elapsed = 0,
   selected = null,
+  girls = m?.girls ?? [false, true, true, false],
 ) {
   const width = canvas.clientWidth,
     height = canvas.clientHeight;
@@ -535,6 +675,7 @@ export function draw(
             near,
             motions[i],
             f?.receiver === i,
+            girls[i],
           );
       });
   }

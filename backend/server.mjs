@@ -14,6 +14,7 @@ export function createGameServer(origin = "https://vb.arena76.top") {
     "court.js",
     "physics.mjs",
     "motion.mjs",
+    "kit.mjs",
   ]) {
     const type = name.endsWith(".html")
       ? "text/html"
@@ -120,6 +121,10 @@ export function createGameServer(origin = "https://vb.arena76.top") {
               match.bots[seat] &&
               ![...rooms.get(id)].some((peer) => peer.seat === seat)
             ) {
+              [match.girls[ws.seat], match.girls[seat]] = [
+                match.girls[seat],
+                match.girls[ws.seat],
+              ];
               changeSeat(match, ws.seat, true);
               ws.seat = seat;
               changeSeat(match, seat, false);

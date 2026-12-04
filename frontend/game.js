@@ -1,3 +1,4 @@
+import { kit } from "./kit.mjs";
 import { landing, guide, destination, move } from "./physics.mjs";
 import { aimPosition, draw, position } from "./court.js";
 const $ = (s) => document.querySelector(s);
@@ -105,7 +106,84 @@ window.addEventListener("keydown", (e) => {
     ready.click();
   }
 });
-const canvas = $("canvas");
+const canvas = $("#arena canvas");
+const picker = $("#characters");
+const defaults = [false, true, true, false];
+let preferred = defaults.slice(),
+  custom = false;
+try {
+  const saved = JSON.parse(localStorage.getItem("vb-kit-v1"));
+  if (
+    Array.isArray(saved) &&
+    saved.length === 4 &&
+    saved.every((x) => typeof x === "boolean")
+  ) {
+    preferred = saved;
+    custom = true;
+  }
+} catch {}
+function editKit(i, girl) {
+  if (m && (m.phase === "live" || (!m.bots[i] && i !== seat))) return;
+  if (m) send({ type: "kit", seat: i, girl });
+  // Keep the local player's own preference in the first slot for new games.
+  const slot = i === seat ? 0 : i === 0 ? seat : i;
+  preferred[slot] = girl;
+  try {
+    localStorage.setItem("vb-kit-v1", JSON.stringify(preferred));
+  } catch {}
+  if (!m) {
+    paint();
+    updatePicker();
+  }
+}
+const rows = [];
+for (const i of [0, 2, 1, 3]) {
+  const row = document.createElement("div");
+  row.className = "kitRow";
+  const portrait = document.createElement("canvas");
+  portrait.width = 160;
+  portrait.height = 176;
+  portrait.style.background = i % 2 ? "#ffebe4" : "#e5f3ff";
+  const label = document.createElement("div"),
+    choices = document.createElement("div");
+  choices.className = "kitChoices";
+  for (const girl of [false, true]) {
+    const b = document.createElement("button");
+    b.textContent = girl ? "Девочка" : "Мальчик";
+    b.onclick = () => editKit(i, girl);
+    choices.append(b);
+  }
+  row.append(portrait, label, choices);
+  $("#looks").append(row);
+  rows[i] = { portrait, label, choices };
+}
+function updatePicker() {
+  rows.forEach(({ portrait, label, choices }, i) => {
+    const girl = (m?.girls ?? preferred)[i];
+    const ctx = portrait.getContext("2d");
+    ctx.clearRect(0, 0, 160, 176);
+    ctx.drawImage(kit(i, girl, false), 0, -1, 160, 200);
+    const role = i === seat ? "Вы" : !m || m.bots[i] ? "Робот" : "Игрок";
+    label.textContent = role;
+    const sub = document.createElement("small");
+    sub.textContent = "Пара " + team(i) + " · №" + (i < 2 ? 1 : 2);
+    sub.style.color = i % 2 ? "#b53220" : "#095bbb";
+    label.append(sub);
+    [...choices.children].forEach((b, j) => {
+      b.disabled = !!m && (m.phase === "live" || (!m.bots[i] && i !== seat));
+      b.setAttribute("aria-pressed", Boolean(j) === girl);
+      b.setAttribute(
+        "aria-label",
+        sub.textContent + " · " + role + " · " + b.textContent,
+      );
+    });
+  });
+}
+$("#looksBtn").onclick = () => {
+  updatePicker();
+  picker.showModal();
+};
+
 const trace = $("#trace");
 const free = $("#free");
 let locked = false,
@@ -128,6 +206,7 @@ function paint() {
     goal,
     Math.max(0, performance.now() - snapshotTime) / 1000,
     selected,
+    m?.girls ?? preferred,
   );
 }
 trace.onchange = paint;
@@ -213,6 +292,11 @@ let key = "",
   hud = "";
 const team = (i) => (i % 2 ? "Б" : "А");
 function render() {
+  $("#looksBtn").disabled = m.phase === "live";
+  if (picker.open) {
+    if (m.phase === "live") picker.close();
+    else updatePicker();
+  }
   $("#a").textContent = m.score[0];
   $("#b").textContent = m.score[1];
   $("#set").textContent =
@@ -315,6 +399,7 @@ function connect(room) {
       location.host +
       "/ws",
   );
+  let initial = true;
   ws.onopen = () =>
     ws.send(
       room ||
@@ -332,6 +417,11 @@ function connect(room) {
     }
     if (data.id) {
       id = data.id;
+      if (initial && !room)
+        preferred.forEach((girl, i) => send({ type: "kit", seat: i, girl }));
+      if (initial && room && custom)
+        send({ type: "kit", seat: data.seat, girl: preferred[0] });
+      initial = false;
       history.replaceState(null, "", "#" + id);
       $("#setup").hidden = true;
       $("#room").hidden = false;
@@ -344,6 +434,7 @@ function connect(room) {
       const next = JSON.stringify([
         seat,
         m.phase,
+        m.girls,
         m.score,
         m.sets,
         m.bots,

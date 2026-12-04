@@ -406,3 +406,67 @@ dialog h3 {
 .trace.free {
   margin-top: 10px;
 }
+.top #looksBtn .kitText {
+  background: none;
+  padding: 0;
+  color: inherit;
+}
+#characters {
+  width: 500px;
+}
+#characters p {
+  color: #526980;
+  font-size: 14px;
+}
+.kitRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid #e1e8ef;
+  font-weight: bold;
+}
+.kitRow canvas {
+  width: 60px;
+  height: 66px;
+  border-radius: 14px;
+}
+.kitRow small {
+  display: block;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.kitChoices {
+  display: flex;
+  margin-left: auto;
+  background: #eef3f9;
+  border-radius: 12px;
+  padding: 3px;
+}
+.kitChoices button {
+  font-size: 14px;
+  padding: 9px 12px;
+  color: #526980;
+}
+.kitChoices button[aria-pressed="true"] {
+  color: #075bcc;
+  background: white;
+  box-shadow: 0 1px 5px #103b6a22;
+}
+@media (max-width: 540px) {
+  #characters {
+    padding: 15px;
+  }
+  .kitRow {
+    gap: 6px;
+    font-size: 13px;
+  }
+  .kitRow canvas {
+    width: 43px;
+    height: 48px;
+  }
+  .kitChoices button {
+    font-size: 12px;
+    padding: 8px 5px;
+  }
+}

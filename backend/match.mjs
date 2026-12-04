@@ -13,6 +13,7 @@ const spawn = (i) => ({ x: i < 2 ? -2 : 2, y: sign(i) * 5 });
 export function newMatch(easy = false) {
   const m = {
     easy,
+    girls: [false, true, true, false],
     free: [false, false, false, false],
     phase: "ready",
     started: false,
@@ -53,10 +54,27 @@ export function changeSeat(m, i, bot) {
 }
 export function input(m, i, msg) {
   if (m.bots[i] || !msg) return;
+  if (msg.type === "kit") {
+    const j = msg.seat;
+    if (
+      m.phase !== "live" &&
+      Number.isInteger(j) &&
+      j >= 0 &&
+      j < 4 &&
+      (i === j || m.bots[j]) &&
+      typeof msg.girl === "boolean"
+    )
+      m.girls[j] = msg.girl;
+    return;
+  }
   if (msg.type === "ready" && m.phase !== "live") {
     if (m.phase === "over") {
       const bots = m.bots.slice();
-      Object.assign(m, newMatch(m.easy), { bots, ready: bots.slice() });
+      Object.assign(m, newMatch(m.easy), {
+        bots,
+        girls: m.girls,
+        ready: bots.slice(),
+      });
     }
     m.free[i] = msg.free === true;
     m.ready[i] = true;

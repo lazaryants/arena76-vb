@@ -26,7 +26,11 @@
   <main>
     <div class="top">
       <h1>Пляжный волейбол</h1>
-      <span>2 × 2</span><button id="sound" aria-label="Звук"></button
+      <span>2 × 2</span
+      ><button id="looksBtn" aria-label="Игроки и форма">
+        <i data-icon="coop"></i
+        ><span class="kitText">Игроки и форма</span></button
+      ><button id="sound" aria-label="Звук"></button
       ><button id="full" aria-label="Во весь экран">
         <i data-icon="expand"></i>
       </button>
@@ -78,6 +82,15 @@
     </div>
     <p id="error" role="alert"></p>
   </main>
+  <dialog id="characters">
+    <form method="dialog"><button aria-label="Закрыть">×</button></form>
+    <h2>Игроки и форма</h2>
+    <p>Выберите образ для себя и роботов. Другие участники выбирают сами.</p>
+    <div id="looks"></div>
+    <button class="primary" onclick="this.closest('dialog').close()">
+      Готово
+    </button>
+  </dialog>
   <dialog id="rules">
     <form method="dialog"><button aria-label="Закрыть">×</button></form>
     <h2>Правила пляжного волейбола</h2>
