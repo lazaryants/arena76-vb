@@ -14,6 +14,7 @@ export function createGameServer(origin = "https://vb.arena76.top") {
     "court.js",
     "physics.mjs",
     "motion.mjs",
+    "interlude.mjs",
     "kit.mjs",
   ]) {
     const type = name.endsWith(".html")
@@ -65,7 +66,7 @@ export function createGameServer(origin = "https://vb.arena76.top") {
         step(match, 1 / 120);
         carry -= 1 / 120;
       }
-      if (match.phase !== "live") {
+      if (match.phase !== "live" && match.scene?.type !== "toss") {
         for (const peer of room) {
           if (match.bots[peer.seat]) changeSeat(match, peer.seat, false);
         }
@@ -163,7 +164,10 @@ export function createGameServer(origin = "https://vb.arena76.top") {
                 : undefined) ??
               free.find((i) => size(i % 2) < size(1 - (i % 2))) ??
               free[0];
-            if (room.match.phase !== "live")
+            if (
+              room.match.phase !== "live" &&
+              room.match.scene?.type !== "toss"
+            )
               changeSeat(room.match, ws.seat, false);
           }
           room.add(ws);

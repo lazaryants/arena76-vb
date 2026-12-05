@@ -1,3 +1,4 @@
+import { celebration, service, serveAt } from "./interlude.mjs";
 import { kit, skinFor } from "./kit.mjs";
 import { descent, arc, pose, hand, stroke, smooth } from "./motion.mjs";
 import { attackTarget, guide, reach, flightAt } from "./physics.mjs";
@@ -351,10 +352,11 @@ function body(i, girl, back, motion) {
   const accent = i % 2 ? "#ffbe76" : "#68e7ff";
   c.translate(motion.stepX ?? 0, motion.stepY ?? 0);
   for (const d of [-1, 1]) {
-    const spread = 17 + motion.bend * 0.48,
-      foot = -3 - motion.jump;
+    const step = (motion.stride ?? 0) * d;
+    const spread = 17 + motion.bend * 0.48 + step * 4,
+      foot = -3 - motion.jump - Math.max(0, step) * 10;
     const thigh = d * (14 + motion.bend * 0.72),
-      knee = -20 + motion.bend * 0.38 - motion.jump;
+      knee = -20 + motion.bend * 0.38 - motion.jump - Math.max(0, step) * 6;
     const hip = d * 7 + motion.lean,
       waist = -35 + motion.shift;
     line(
@@ -396,10 +398,41 @@ function body(i, girl, back, motion) {
       oval(a[4], a[5], 5, 5.6, light);
     }
   }
-  const frontArms = !back && motion.kind === "dig" && motion.mix > 0.1;
+  const frontArms =
+    (!back && motion.front) ||
+    (!back && motion.kind === "dig" && motion.mix > 0.1);
   if (!frontArms) arms();
+  c.save();
+  if (motion.slump) {
+    c.translate(0, -38);
+    c.rotate(motion.slump * 0.14);
+    c.scale(1, 1 - 0.08 * motion.slump);
+    c.translate(0, 38);
+  }
   c.drawImage(kit(i, girl, back), -32, -110, 64, 80);
+  c.restore();
   if (frontArms) arms();
+  if (motion.flash > 0 && motion.clap === 1) {
+    c.save();
+    c.globalAlpha = motion.flash;
+    for (const y of motion.double ? [-96, -72] : [-96]) {
+      for (const a of [-2.45, -1.57, -0.69, 0.55, 2.59]) {
+        const dx = Math.cos(a),
+          dy = Math.sin(a);
+        line(
+          [32.5 + dx * 8, y + dy * 8, 32.5 + dx * 14, y + dy * 14],
+          "#fff",
+          3,
+        );
+        line(
+          [32.5 + dx * 8, y + dy * 8, 32.5 + dx * 14, y + dy * 14],
+          "#ffae00",
+          1.5,
+        );
+      }
+    }
+    c.restore();
+  }
 }
 function player(x, y, i, me, back, motion, active, girl) {
   c.save();
@@ -425,6 +458,7 @@ function player(x, y, i, me, back, motion, active, girl) {
     c.fill();
     c.font = "bold 13px Arial";
     c.fillStyle = "white";
+    c.textAlign = "center";
     c.fillText("Вы", 0, -108);
     line([-5, -103, 5, -103, 0, -97], "#075ad7", 1, true);
   }
@@ -657,8 +691,24 @@ export function draw(
     f && m.phase === "live"
       ? flightAt(f, f.t)
       : m?.ball || { x: -2.45, y: 5.9, z: 1.07 };
-  const players = ps.map((p, i) => (i === seat && local ? local : p));
-  const { motions, screen } = animation(m, f, s, players);
+  let players = ps.map((p, i) => (i === seat && local ? local : p));
+  let { motions, screen } = animation(m, f, s, players);
+  const scene = m?.scene,
+    t = (scene?.t ?? 0) + Math.min(0.025, elapsed);
+  let held = null;
+  if (scene?.type === "point") {
+    ({ players, motions } = celebration(scene, ps, s, t));
+  } else if (!m || m.phase === "ready") {
+    const i = m?.server ?? 0,
+      p = players[i],
+      y = p.y * s;
+    const setup = service(i % 2 ? -s : s, scene ? Math.min(serveAt, t) : 0);
+    motions[i] = setup.p;
+    held = [
+      X(p.x * s, y) + (setup.ball[0] * scale(y)) / 50,
+      Y(y) + (setup.ball[1] * scale(y)) / 50,
+    ];
+  }
   for (let near of [false, true]) {
     if (near) c.drawImage(net, 0, 0, w, h);
     if (near && g) target(f, s, g, screen);
@@ -700,7 +750,18 @@ export function draw(
       oval(...pos, r, r, "rgba(255,91,18," + (1 - j / 12) + ")");
     }
   }
-  ball(b.x * s, b.y * s, b.z, m?.phase === "live" ? screen(f.t) : null);
+  if (scene?.type === "point") {
+    if (t < 0.45) {
+      const last = scene.ball;
+      c.save();
+      c.globalAlpha = 1 - smooth((t - 0.14) / 0.31);
+      ball(last.x * s, last.y * s, 0.17);
+      c.restore();
+    }
+  } else if (held) {
+    const p = players[m?.server ?? 0];
+    ball((held[0] - w / 2) / scale(p.y * s), p.y * s, 1.4, held);
+  } else if (m?.phase === "live") ball(b.x * s, b.y * s, b.z, screen(f.t));
 }
 export function position(e, seat) {
   const r = canvas.getBoundingClientRect(),

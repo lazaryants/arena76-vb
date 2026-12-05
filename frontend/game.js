@@ -72,8 +72,57 @@ $("#sound").onclick = () => {
   sound = !sound;
   $("#sound").innerHTML = icon(sound ? "sound" : "mute");
 };
+function gestureSound(event) {
+  const now = audio.currentTime;
+  function burst(delay, duration, freq, volume, quality) {
+    const len = Math.ceil(duration * audio.sampleRate);
+    const buffer = audio.createBuffer(1, len, audio.sampleRate);
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++)
+      samples[i] =
+        (Math.random() * 2 - 1) *
+        Math.min(1, i / 45) *
+        Math.exp((-5 * i) / len);
+    const source = audio.createBufferSource(),
+      filter = audio.createBiquadFilter(),
+      gain = audio.createGain();
+    filter.type = "bandpass";
+    filter.frequency.value = freq;
+    filter.Q.value = quality;
+    source.buffer = buffer;
+    gain.gain.value = volume;
+    source.connect(filter).connect(gain).connect(audio.destination);
+    source.start(now + delay);
+  }
+  if (event === "clap" || event === "doubleClap") {
+    for (const offset of event === "clap" ? [0] : [0, 0.052]) {
+      burst(offset, 0.14, 1450, 0.91, 0.8);
+      burst(offset + 0.009, 0.09, 3400, 0.52, 1.4);
+      burst(offset + 0.024, 0.21, 870, 0.34, 1.1);
+    }
+  } else if (event === "steps") {
+    for (let n = 0; n < 5; n++)
+      burst(n * 0.123, 0.155, 560 + (n % 2) * 220, 0.19, 0.7);
+  } else if (event === "sigh" || event === "toss") {
+    const up = event === "toss",
+      duration = up ? 0.18 : 0.34;
+    const src = audio.createOscillator(),
+      gain = audio.createGain();
+    src.type = "sine";
+    src.frequency.setValueAtTime(up ? 260 : 330, now);
+    src.frequency.exponentialRampToValueAtTime(up ? 510 : 165, now + duration);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(up ? 0.035 : 0.044, now + 0.035);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    src.connect(gain).connect(audio.destination);
+    src.start(now);
+    src.stop(now + duration);
+    burst(0, duration, up ? 1900 : 540, 0.16, 1.2);
+  } else return false;
+  return true;
+}
 function beep(event) {
-  if (!sound || !audio) return;
+  if (!sound || !audio || gestureSound(event)) return;
   const o = audio.createOscillator(),
     g = audio.createGain(),
     t = audio.currentTime;
@@ -238,7 +287,7 @@ function tick(now) {
   }
   previous = now;
   paint();
-  if (local || pending) frame = requestAnimationFrame(tick);
+  if (local || pending || m?.scene) frame = requestAnimationFrame(tick);
 }
 canvas.onpointermove = pointAt;
 let lastTap = -Infinity;
@@ -292,7 +341,7 @@ let key = "",
   hud = "";
 const team = (i) => (i % 2 ? "Б" : "А");
 function render() {
-  $("#looksBtn").disabled = m.phase === "live";
+  $("#looksBtn").disabled = m.phase === "live" || !!m.scene;
   if (picker.open) {
     if (m.phase === "live") picker.close();
     else updatePicker();
@@ -301,7 +350,11 @@ function render() {
   $("#b").textContent = m.score[1];
   $("#set").textContent =
     Math.min(3, m.sets[0] + m.sets[1] + 1) + " партия · " + m.sets.join(":");
-  ready.hidden = m.phase === "live" || m.bots[seat];
+  ready.hidden = !!m.scene || m.phase === "live" || m.bots[seat];
+  $("#board").classList.toggle(
+    "toss",
+    m.scene?.type === "toss" && m.server % 2 !== seat % 2,
+  );
   ready.disabled = m.phase === "ready" && m.ready[seat];
   ready.textContent =
     m.phase === "over"
@@ -360,6 +413,10 @@ function render() {
     hint.textContent = m.power[seat]
       ? "Цельтесь · Удар заряжен"
       : "Цельтесь · ЛКМ для силы";
+  if (m.scene?.type === "toss")
+    hint.textContent =
+      "Подаёт пара " + team(m.server) + " · №" + (m.server < 2 ? 1 : 2);
+  hint.classList.toggle("live", m.phase === "live" || m.scene?.type === "toss");
   const state = JSON.stringify([seat, m.started, m.bots, m.ready]);
   if (key !== state) {
     key = state;
@@ -434,6 +491,7 @@ function connect(room) {
       const next = JSON.stringify([
         seat,
         m.phase,
+        m.scene?.type,
         m.girls,
         m.score,
         m.sets,
@@ -452,7 +510,7 @@ function connect(room) {
       if (next !== hud) {
         hud = next;
         render();
-      } else if (m.phase === "live") sync();
+      } else if (m.phase === "live" || m.scene) sync();
     }
   };
   ws.onclose = () => {

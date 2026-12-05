@@ -4,6 +4,12 @@ import { once } from "node:events";
 import { WebSocket } from "ws";
 import { newMatch, point, step, input, changeSeat } from "../backend/match.mjs";
 import { createGameServer } from "../backend/server.mjs";
+function startServe(m) {
+  step(m, 1 / 120);
+  assert.equal(m.scene.type, "toss");
+  for (let n = 0; n < 120 && m.scene; n++) step(m, 1 / 120);
+  assert.equal(m.phase, "live");
+}
 test("Переход подачи и смена сторон", () => {
   const m = newMatch();
   for (const team of [0, 1, 1, 0, 1, 0, 0]) point(m, team, "");
@@ -40,7 +46,7 @@ test("Подача после подтверждения, три касания 
   let seq = [];
   for (let k = 0; k < 800; k++) {
     step(m, 1 / 120);
-    if (m.events.length) {
+    if (m.events.includes("hit")) {
       seq.push([m.last, m.touches]);
       m.events = [];
     }
@@ -56,7 +62,7 @@ test("Песок и аут сразу завершают розыгрыш", () =
   for (const x of [3, 4.2]) {
     const m = newMatch();
     input(m, 0, { type: "ready" });
-    step(m, 0.01);
+    startServe(m);
     m.ball = { x, y: 6, z: 0.01 };
     m.last = 1;
     m.flight = {
@@ -127,7 +133,7 @@ import {
 test("Прогноз и сервер используют одну траекторию", () => {
   const m = newMatch();
   input(m, 0, { type: "ready" });
-  step(m, 1 / 120);
+  startServe(m);
   for (let j = 0; j < 100; j++) step(m, 1 / 120);
   assert.deepEqual(m.ball, flightAt(m.flight, m.flight.t));
   const f = m.flight,
@@ -157,7 +163,7 @@ test("Зона приёма для обеих сторон и напарника
 test("Перемещение на клиенте и сервере совпадает при разных частотах кадров", () => {
   const m = newMatch();
   input(m, 0, { type: "ready" });
-  step(m, 1 / 120);
+  startServe(m);
   const msg = { type: "move", x: 4, y: 0.5 };
   input(m, 0, msg);
   const p = { ...m.players[0] };
@@ -172,7 +178,7 @@ function incoming(t, easy = false) {
   const m = newMatch(easy);
   changeSeat(m, 1, false);
   m.ready.fill(true);
-  step(m, 1 / 120);
+  startServe(m);
   input(m, 1, { type: "move", x: 0, y: 4.85 });
   return m;
 }
@@ -234,7 +240,7 @@ test("Робот не знает точку приёма мгновенно, в 
   for (const easy of [true, false]) {
     const m = newMatch(easy);
     m.ready.fill(true);
-    step(m, 1 / 120);
+    startServe(m);
     const r = m.flight.receiver;
     const before = { ...m.players[r] };
     advance(m, 0.1);

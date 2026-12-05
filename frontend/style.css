@@ -470,3 +470,6 @@ dialog h3 {
     padding: 8px 5px;
   }
 }
+#board.toss {
+  opacity: 0.14;
+}

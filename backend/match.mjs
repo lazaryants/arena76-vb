@@ -1,3 +1,4 @@
+import { clapAt, returnAt, finishAt, serveAt } from "../frontend/interlude.mjs";
 import {
   move,
   landing,
@@ -13,6 +14,7 @@ const spawn = (i) => ({ x: i < 2 ? -2 : 2, y: sign(i) * 5 });
 export function newMatch(easy = false) {
   const m = {
     easy,
+    scene: null,
     girls: [false, true, true, false],
     free: [false, false, false, false],
     phase: "ready",
@@ -53,7 +55,7 @@ export function changeSeat(m, i, bot) {
   m.aim[i] = 0;
 }
 export function input(m, i, msg) {
-  if (m.bots[i] || !msg) return;
+  if (m.bots[i] || !msg || m.scene?.type === "toss") return;
   if (msg.type === "kit") {
     const j = msg.seat;
     if (
@@ -103,6 +105,14 @@ export function input(m, i, msg) {
   if (msg.type === "power" && m.phase === "live") arm(m, i);
 }
 export function point(m, team, reason) {
+  m.scene = {
+    type: "point",
+    t: 0,
+    team,
+    double: team === m.server % 2,
+    from: m.players.map((p) => ({ ...p })),
+    ball: { ...m.ball },
+  };
   m.score[team]++;
   m.phase = "ready";
   m.events.push("point");
@@ -121,6 +131,7 @@ export function point(m, team, reason) {
       "Партия за парой " + (team ? "Б" : "А") + " · " + m.score.join(" : ");
     if (m.sets[team] === 2) {
       m.phase = "over";
+      reset(m);
       m.note = "Матч выиграла пара " + (team ? "Б" : "А");
       return;
     }
@@ -266,13 +277,33 @@ function hit(m, i, serve = false) {
 }
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export function step(m, dt) {
+  if (m.scene) {
+    const scene = m.scene,
+      prev = scene.t;
+    scene.t += dt;
+    const crossed = (t) => prev < t && scene.t >= t;
+    if (scene.type === "point") {
+      if (crossed(0.13)) m.events.push("steps");
+      if (crossed(0.39)) m.events.push("sigh");
+      if (crossed(clapAt)) m.events.push(scene.double ? "doubleClap" : "clap");
+      if (crossed(returnAt + 0.08)) m.events.push("steps");
+      if (scene.t >= finishAt) m.scene = null;
+    } else {
+      if (crossed(0.22)) m.events.push("toss");
+      if (scene.t >= serveAt) {
+        m.scene = null;
+        m.phase = "live";
+        m.ball.z = 2.55;
+        hit(m, m.server, true);
+      }
+    }
+    return;
+  }
   if (m.phase !== "live") {
     if (m.phase === "ready" && m.ready.every(Boolean)) {
-      m.phase = "live";
       m.started = true;
       m.note = "";
-      m.ball.z = 2.55;
-      hit(m, m.server, true);
+      m.scene = { type: "toss", t: 0 };
     }
     return;
   }
