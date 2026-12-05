@@ -1,5 +1,12 @@
 import { kit } from "./kit.mjs";
-import { landing, guide, destination, move } from "./physics.mjs";
+import {
+  landing,
+  guide,
+  destination,
+  move,
+  speed,
+  blocker,
+} from "./physics.mjs";
 import { aimPosition, draw, position } from "./court.js";
 const $ = (s) => document.querySelector(s);
 const paths = {
@@ -296,7 +303,77 @@ function pointAt(e) {
   if (performance.now() - last >= 14) flush();
   if (!frame) frame = requestAnimationFrame(tick);
 }
+const pad = $("#pad"),
+  stick = $("#stick"),
+  smash = $("#smash");
+let finger = null,
+  dx = 0,
+  dy = 0;
+function steer(e) {
+  if (e.pointerId !== finger) return;
+  const r = stick.getBoundingClientRect(),
+    radius = r.width * 0.31;
+  let x = (e.clientX - r.left - r.width / 2) / radius,
+    y = (e.clientY - r.top - r.height / 2) / radius;
+  const length = Math.hypot(x, y),
+    divisor = Math.max(1, length);
+  dx = length < 0.12 ? 0 : x / divisor;
+  dy = length < 0.12 ? 0 : y / divisor;
+  stick.firstElementChild.style.transform = `translate(${dx * radius}px,${dy * radius}px)`;
+}
+stick.onpointerdown = (e) => {
+  if (finger !== null || e.button !== 0) return;
+  finger = e.pointerId;
+  stick.setPointerCapture(finger);
+  steer(e);
+};
+stick.onpointermove = steer;
+function release(e) {
+  if (finger === null || (e?.pointerId !== undefined && e.pointerId !== finger))
+    return;
+  finger = null;
+  dx = dy = 0;
+  stick.firstElementChild.style.transform = "";
+  if (local && !locked && m.phase === "live") {
+    goal = { ...local };
+    pending = { type: "move", ...goal };
+    flush();
+  }
+}
+stick.onpointerup =
+  stick.onpointercancel =
+  stick.onlostpointercapture =
+    release;
+window.addEventListener("blur", release);
+smash.onpointerdown = (e) => {
+  if (e.button !== 0 || smash.disabled) return;
+  flush();
+  send({ type: "power" });
+};
+function drive(dt) {
+  if (finger === null || !local || (!dx && !dy)) return;
+  const side = seat % 2 ? -1 : 1;
+  if (locked) {
+    const a = selected ?? m.flight.lock;
+    selected = landing(
+      a.x + side * dx * dt * 10,
+      a.y + side * dy * dt * 10,
+      seat,
+    );
+    pending = { type: "aim", ...selected };
+  } else {
+    goal = destination(
+      {
+        x: local.x + side * dx * dt * speed,
+        y: Math.max(0.35, side * local.y + dy * dt * speed),
+      },
+      seat,
+    );
+    pending = { type: "move", ...goal };
+  }
+}
 function tick(now) {
+  drive(Math.min(0.05, Math.max(0, now - previous) / 1000));
   frame = 0;
   if (pending && now - last >= 14) flush();
   if (local && goal) {
@@ -324,7 +401,14 @@ function sync() {
     m.flight.lock
   );
   if (active !== locked) {
+    // Do not carry the last running direction into aim, or vice versa.
+    // Keep capture so the same thumb can steer again without lifting.
+    if (finger !== null) {
+      dx = dy = 0;
+      stick.firstElementChild.style.transform = "";
+    }
     locked = active;
+    $("#padMode").textContent = locked ? "Прицел" : "Бег";
     pending = null;
     selected = null;
     canvas.style.cursor = locked ? "crosshair" : "";
@@ -335,6 +419,7 @@ function sync() {
   }
 
   if (m.phase !== "live" || m.bots[seat]) {
+    release();
     local = null;
     goal = null;
   } else if (!local) {
@@ -436,7 +521,22 @@ function render() {
   hint.classList.toggle("live", m.phase === "live" || m.scene?.type === "toss");
   if (m.phase === "live" && m.blocks) {
     const f = m.flight;
-    if (f.block)
+    if (
+      !f.serve &&
+      !f.block &&
+      f.y * (seat % 2 ? -1 : 1) > 0 &&
+      m.touches === 0 &&
+      Math.abs(m.players[seat].y) <= 1.05 &&
+      m.ball.y * f.y < 0
+    )
+      hint.textContent = f.net
+        ? blocker(m, f) === seat
+          ? "Блок · Направление закрыто"
+          : "Блок · К точке на сетке"
+        : f.receiver === seat
+          ? "Выше блока · Принимайте!"
+          : "Выше блока · Страхует напарник";
+    else if (f.block)
       hint.textContent =
         m.touches === 1
           ? "Касание блока · Осталось 2 удара"
@@ -447,6 +547,15 @@ function render() {
           ? "Блок · Закройте направление"
           : "Атака соперника · К сетке для блока";
   }
+  const touch = pad.offsetHeight > 0;
+  smash.disabled = m.phase !== "live" || m.bots[seat];
+  smash.classList.toggle("charged", !!m.power[seat]);
+  smash.textContent = m.power[seat] ? "Заряжен" : "Сильный удар";
+  if (touch)
+    hint.textContent = hint.textContent
+      .replace("ЛКМ для силы", "Сильный удар")
+      .replace("ЛКМ — удар", "Сильный удар")
+      .replace("Мышь", "Джойстик");
   const state = JSON.stringify([seat, m.started, m.bots, m.ready]);
   if (key !== state) {
     key = state;
@@ -530,6 +639,8 @@ function connect(room) {
       history.replaceState(null, "", "#" + id);
       $("#setup").hidden = true;
       $("#room").hidden = false;
+      pad.hidden = false;
+      if (pad.offsetHeight) $("#arena").scrollIntoView({ block: "nearest" });
     }
     if (data.match) {
       seat = data.seat;
@@ -555,6 +666,8 @@ function connect(room) {
         m.level,
         m.blocks,
         !!m.flight?.block,
+        m.blocks && m.flight && blocker(m, m.flight),
+        m.blocks && m.flight && m.ball.y * m.flight.y < 0,
         m.blocks && Math.abs(m.players[seat].y) <= 1.05,
         m.touches,
         guide(m, seat),
@@ -566,6 +679,8 @@ function connect(room) {
     }
   };
   ws.onclose = () => {
+    pad.hidden = true;
+    release();
     cancelAnimationFrame(frame);
     frame = 0;
     local = goal = pending = null;

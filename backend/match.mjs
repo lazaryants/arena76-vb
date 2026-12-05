@@ -175,7 +175,16 @@ function placed(m, i, contact, strong) {
   const minTime = Math.sqrt(
     Math.max(0, 2.53 - from.z * (1 - u)) / (4.905 * u * (1 - u)),
   );
-  const total = Math.max(strong ? (m.easy ? 1.32 : 1.12) : 1.76, minTime);
+  // Vary the ordinary bot shot between a lob and a flatter, blockable arc.
+  let time = strong ? (m.easy ? 1.32 : 1.12) : 1.76;
+  if (!strong && m.blocks && m.bots[i] && Math.random() < 0.46) {
+    const height = 2.92 + Math.random() * 0.18;
+    time = Math.min(
+      time,
+      Math.sqrt((height - from.z * (1 - u)) / (4.905 * u * (1 - u))),
+    );
+  }
+  const total = Math.max(time, minTime);
   const v = 4.905 * total - from.z / total;
   const duration = (v + Math.sqrt(v * v + 19.62 * (from.z - endZ))) / 9.81;
   const fraction = duration / total;
@@ -212,12 +221,23 @@ function spike(m, i, b, contact) {
 }
 function launch(m, i, f) {
   const s = sign(i);
-  const receiver =
+  let receiver =
     f.y * s > 0
       ? i ^ 2
       : [1 - (i % 2), 3 - (i % 2)].sort(
           (a, b) => dist(m.players[a], f) - dist(m.players[b], f),
         )[0];
+  // The back player covers lobs and shots past the block.
+  if (
+    m.blocks &&
+    !f.serve &&
+    !f.block &&
+    f.y * s < 0 &&
+    Math.abs(m.players[receiver].y) <= 1.05 &&
+    Math.abs(m.players[receiver ^ 2].y) > 1.05 &&
+    Math.abs(f.y) > 2.2
+  )
+    receiver ^= 2;
   const lastFlight = m.flight;
   const visualOrigin =
     lastFlight &&
@@ -326,7 +346,11 @@ function hit(m, i, serve = false) {
       y = -s * (2 + Math.random() * 5.7);
       if (serve && m.bots[i] && skill.spike) x *= 0.91;
     }
-    duration = serve ? 1.72 : 1.52;
+    if (m.blocks && !serve && m.bots[i] && !m.easy && Math.random() < 0.46) {
+      // Keep the original reception point and solve the height at the tape.
+      const u = m.ball.y / (m.ball.y - y);
+      duration = Math.sqrt((3.02 - 1.95) / (4.905 * u * (1 - u)));
+    } else duration = serve ? 1.72 : 1.52;
     m.touches = 0;
     m.power = [];
   } else {
@@ -383,7 +407,15 @@ export function step(m, dt) {
     const s = sign(i);
     let target = m.targets[i];
     if (m.bots[i]) {
-      if (i === f.front) target = { x: f.cover, y: s * 0.52 };
+      if (
+        m.blocks &&
+        m.touches === 2 &&
+        f.y * s < 0 &&
+        !m.bots[i ^ 2] &&
+        Math.abs(m.players[i ^ 2].y) <= 1.05
+      )
+        target = { x: -m.players[i ^ 2].x * 0.22, y: s * 4.4 };
+      else if (i === f.front) target = { x: f.cover, y: s * 0.52 };
       else if (
         f.net &&
         f.t < f.net.time &&

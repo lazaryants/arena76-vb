@@ -503,3 +503,123 @@ dialog h3 {
     margin-top: 9px;
   }
 }
+#court {
+  height: 100%;
+  position: relative;
+}
+#pad,
+.tips p.phoneTip {
+  display: none;
+}
+@media (any-pointer: coarse), (max-width: 700px) {
+  #arena:has(#pad:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: min(79dvh, 850px);
+    background: #fff;
+  }
+  #arena:fullscreen:has(#pad:not([hidden])) {
+    height: 100dvh;
+  }
+  #court {
+    flex: 1;
+    min-height: 0;
+  }
+  #pad {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 7% max(10px, env(safe-area-inset-bottom));
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  #stick,
+  #smash {
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    touch-action: none;
+    flex: none;
+  }
+  #stick {
+    width: clamp(94px, 14dvh, 122px);
+    aspect-ratio: 1;
+    background: radial-gradient(circle, #dceeff 30%, #eef6ff 69%, #bed9ff 70%);
+    border: 2px solid #aacbf5;
+    position: relative;
+  }
+  #stick:before,
+  #stick:after {
+    content: "";
+    position: absolute;
+    width: 86%;
+    height: 2px;
+    background: #adcaeb;
+  }
+  #stick:after {
+    transform: rotate(90deg);
+  }
+  #stick span {
+    width: 42%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: linear-gradient(#429aff, #0659ce);
+    box-shadow:
+      0 3px 6px #01468b55,
+      inset 0 2px 2px #ffffff66;
+    z-index: 1;
+    pointer-events: none;
+  }
+  #padMode {
+    font-size: 14px;
+    color: #245182;
+  }
+  #smash {
+    width: clamp(80px, 12dvh, 100px);
+    aspect-ratio: 1;
+    background: #cd440d;
+    color: white;
+    box-shadow: inset 0 -5px #9e3106;
+    font-size: 14px;
+  }
+  #smash.charged,
+  #smash:active {
+    background: #ff691c;
+    box-shadow: 0 0 0 5px #ffd5a4;
+  }
+  #smash:disabled {
+    opacity: 0.55;
+  }
+  .tips p.desktopTip {
+    display: none;
+  }
+  .tips p.phoneTip {
+    display: flex;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) and (any-pointer: coarse) {
+  #arena:has(#pad:not([hidden])) {
+    height: 100dvh;
+    padding: 0 103px;
+  }
+  #pad {
+    position: absolute;
+    inset: auto 0 12%;
+    padding: 0 5px;
+    pointer-events: none;
+  }
+  #stick,
+  #smash {
+    pointer-events: auto;
+  }
+  #padMode {
+    position: absolute;
+    left: 0;
+    width: 103px;
+    text-align: center;
+    bottom: 105%;
+  }
+}

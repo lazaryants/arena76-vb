@@ -93,3 +93,60 @@ test("Нет блока при подаче, высокой дуге, выклю
   step(n, 1 / 120);
   assert.equal(n.flight.block, undefined);
 });
+
+// Play through an actual third touch, including the robot's trajectory choice.
+function botShot(level, blocks = true) {
+  const m = newMatch(false, level, blocks);
+  m.phase = "live";
+  m.touches = 2;
+  m.last = 3;
+  m.players[0] = { x: -1.7, y: 0.5 };
+  m.players[1] = { x: -2, y: -1.4 };
+  m.players[2] = { x: 1.9, y: 2 };
+  m.targets = structuredClone(m.players);
+  m.flight = {
+    from: { x: 2, y: -2.5, z: 1.95 },
+    x: -2,
+    y: -1.4,
+    duration: 1.32,
+    t: 1.319,
+    receiver: 1,
+  };
+  m.ball = flightAt(m.flight, m.flight.t);
+  step(m, 1 / 120);
+  return m;
+}
+test("Любитель чередует высокую дугу с обычным ударом под блок", (t) => {
+  t.mock.method(Math, "random", () => 0.3);
+  const m = botShot(0);
+  assert.equal(blocker(m, m.flight), 0);
+  for (let k = 0; k < 100 && !m.flight.block; k++) step(m, 1 / 120);
+  assert.equal(m.last, 0);
+  assert.ok(m.flight.block);
+  assert.equal(botShot(0, false).flight.duration, 1.52);
+});
+test("При высокой атаке страхует задний игрок, даже если он дальше от цели", (t) => {
+  const rolls = [0.23, 0.25, 0.8];
+  t.mock.method(Math, "random", () => rolls.shift() ?? 0.5);
+  const m = botShot(0);
+  assert.equal(m.flight.net, null);
+  assert.equal(m.flight.receiver, 2);
+  assert.ok(m.flight.defense);
+});
+test("У сетки напарник не дублирует блок человека", () => {
+  const m = botShot(1);
+  m.touches = 2;
+  m.flight = {
+    from: { x: 2, y: -2.5, z: 1.95 },
+    x: -2,
+    y: -1.4,
+    duration: 1.32,
+    t: 0,
+    receiver: 1,
+    front: 2,
+    cover: -1.7,
+  };
+  m.ball = { ...m.flight.from };
+  step(m, 0.01);
+  assert.ok(m.players[2].y > 2);
+});

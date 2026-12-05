@@ -756,7 +756,13 @@ export function draw(
       if (Math.abs(p.y) <= 1.05) {
         const segment = [X(x - 0.74, 0), base, X(x + 0.74, 0), base];
         line(segment, "#0968c2", 9);
-        line(segment, "white", 5);
+        const covered = blocker(m, f) === seat;
+        line(segment, covered ? "#51ffab" : "white", 5);
+        if (f.net && f.t < f.net.time) {
+          const hitX = X(f.net.x * s, 0);
+          oval(hitX, base, 7, 7, "#103459");
+          oval(hitX, base, 5, 5, covered ? "#51ffab" : "#ff9c33");
+        }
       }
     }
     if (near && g && !stop) target(f, s, g, screen);
