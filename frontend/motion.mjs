@@ -104,3 +104,20 @@ export function descent(start, end, velocity, q) {
   const slope = Math.max(0, Math.min(2, velocity / delta));
   return start + delta * q * (slope + (1 - slope) * q);
 }
+export function blockPose(time) {
+  const p = pose("idle", 0, 1, 1);
+  const lift = smooth((time + 0.24) / 0.2) * smooth((0.26 - time) / 0.21);
+  p.mix = lift;
+  p.jump = Math.max(0, 1 - (time / 0.23) ** 2) * 32;
+  p.bend =
+    7 *
+    (smooth((time + 0.34) / 0.1) * smooth((-time - 0.14) / 0.1) +
+      smooth((time - 0.14) / 0.1) * smooth((0.35 - time) / 0.11));
+  p.shift = p.bend - p.jump;
+  for (const a of p.arms) {
+    const d = Math.sign(a[0]);
+    const up = [d * 17, -84, d * 16, -108];
+    up.forEach((v, i) => (a[i + 2] += (v - a[i + 2]) * lift));
+  }
+  return p;
+}

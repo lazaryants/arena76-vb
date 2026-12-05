@@ -101,8 +101,25 @@ function gestureSound(event) {
       burst(offset + 0.024, 0.21, 870, 0.34, 1.1);
     }
   } else if (event === "steps") {
-    for (let n = 0; n < 5; n++)
-      burst(n * 0.123, 0.155, 560 + (n % 2) * 220, 0.19, 0.7);
+    // Soft heel strike with a short, low-pitched decay and a muted sand rustle.
+    for (let n = 0; n < 5; n++) {
+      const at = now + n * 0.123;
+      const osc = audio.createOscillator(),
+        gain = audio.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(n % 2 ? 128 : 143, at);
+      osc.frequency.exponentialRampToValueAtTime(54, at + 0.095);
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(n % 2 ? 0.055 : 0.075, at + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.125);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(at);
+      osc.stop(at + 0.13);
+      burst(n * 0.123, 0.12, 185, 0.048, 0.58);
+    }
+  } else if (event === "block") {
+    burst(0, 0.16, 820, 0.66, 0.9);
+    burst(0.025, 0.12, 270, 0.5, 0.65);
   } else if (event === "sigh" || event === "toss") {
     const up = event === "toss",
       duration = up ? 0.18 : 0.34;
@@ -417,10 +434,25 @@ function render() {
     hint.textContent =
       "Подаёт пара " + team(m.server) + " · №" + (m.server < 2 ? 1 : 2);
   hint.classList.toggle("live", m.phase === "live" || m.scene?.type === "toss");
+  if (m.phase === "live" && m.blocks) {
+    const f = m.flight;
+    if (f.block)
+      hint.textContent =
+        m.touches === 1
+          ? "Касание блока · Осталось 2 удара"
+          : "Блок! · Мяч вернулся";
+    else if (m.touches === 2 && f.receiver % 2 !== seat % 2)
+      hint.textContent =
+        Math.abs(m.players[seat].y) <= 1.05
+          ? "Блок · Закройте направление"
+          : "Атака соперника · К сетке для блока";
+  }
   const state = JSON.stringify([seat, m.started, m.bots, m.ready]);
   if (key !== state) {
     key = state;
-    $("#room h2").textContent = m.easy ? "Детский режим" : "Состав команд";
+    $("#room h2").textContent = m.easy
+      ? "Детский режим"
+      : "Роботы · " + ["Любитель", "Опытный", "Профи"][m.level];
     $("#seats").replaceChildren();
     for (let i of [0, 2, 1, 3]) {
       const b = document.createElement("button");
@@ -442,13 +474,27 @@ function render() {
       b.onclick = () => send({ type: "seat", seat: i });
       $("#seats").append(b);
     }
-    $("#status").textContent = m.started
-      ? "Ваша пара " + team(seat) + " играет внизу."
-      : "Можно занять место робота до первой подачи.";
+    $("#status").textContent =
+      (m.blocks ? "Блок включён. " : "") +
+      (m.started
+        ? "Ваша пара " + team(seat) + " играет внизу."
+        : "Можно занять место робота до первой подачи.");
   }
   sync();
 }
+const level = $("#level"),
+  blocks = $("#blocks");
+try {
+  const saved = localStorage.getItem("vb-level");
+  if ([...level.options].some((o) => o.value === saved)) level.value = saved;
+  blocks.checked = localStorage.getItem("vb-blocks") === "true";
+} catch {}
 function connect(room) {
+  if (!room)
+    try {
+      localStorage.setItem("vb-level", level.value);
+      localStorage.setItem("vb-blocks", blocks.checked);
+    } catch {}
   $("#error").textContent = "";
   $("#start").disabled = true;
   ws = new WebSocket(
@@ -460,7 +506,9 @@ function connect(room) {
   ws.onopen = () =>
     ws.send(
       room ||
-        (mode === 2 ? "coop" : "doubles") + ($("#easy").checked ? "-easy" : ""),
+        (mode === 2 ? "coop" : "doubles") +
+          (level.value === "normal" ? "" : "-" + level.value) +
+          (blocks.checked ? "-blocks" : ""),
     );
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data);
@@ -504,6 +552,10 @@ function connect(room) {
         !!m.flight?.lock,
         m.power[seat],
         m.easy,
+        m.level,
+        m.blocks,
+        !!m.flight?.block,
+        m.blocks && Math.abs(m.players[seat].y) <= 1.05,
         m.touches,
         guide(m, seat),
       ]);

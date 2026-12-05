@@ -59,3 +59,30 @@ export function landing(x, y, seat) {
     y: (seat % 2 ? 1 : -1) * Math.max(0.65, Math.min(7.94, Math.abs(y))),
   };
 }
+
+// The ball may be blocked only on its first crossing after an attack.
+export function crossing(f) {
+  if (!f || f.serve || f.block || f.from.y * f.y >= 0) return null;
+  const time = (f.duration * f.from.y) / (f.from.y - f.y);
+  const b = flightAt(f, time);
+  return Math.abs(b.x) <= 4 && b.z >= 2.43 && b.z <= 3.16
+    ? { time, x: b.x, z: b.z }
+    : null;
+}
+export function blocker(m, f) {
+  if (!m.blocks || !f?.net) return -1;
+  const i = f.y > 0 ? 0 : 1;
+  return (
+    [i, i + 2]
+      .filter(
+        (j) =>
+          Math.abs(m.players[j].y) <= 1.05 &&
+          Math.abs(m.players[j].x - f.net.x) <= 0.74,
+      )
+      .sort(
+        (a, b) =>
+          Math.abs(m.players[a].x - f.net.x) -
+          Math.abs(m.players[b].x - f.net.x),
+      )[0] ?? -1
+  );
+}

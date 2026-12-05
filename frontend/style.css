@@ -473,3 +473,33 @@ dialog h3 {
 #board.toss {
   opacity: 0.14;
 }
+.level {
+  display: block;
+  font-size: 14px;
+  font-weight: bold;
+  margin: 16px 0 7px;
+}
+#level {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #c8d5e4;
+  background: #fff;
+  color: #132f4b;
+  font: inherit;
+  border-radius: 10px;
+}
+@media (min-width: 951px) {
+  #setup #modes button {
+    padding-block: 10px;
+  }
+  aside {
+    padding-block: 18px;
+  }
+  .tips {
+    margin-top: 17px;
+    padding-top: 14px;
+  }
+  .tips p {
+    margin-top: 9px;
+  }
+}

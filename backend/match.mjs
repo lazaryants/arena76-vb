@@ -1,6 +1,9 @@
+import { profile, attack } from "./bots.mjs";
 import { clapAt, returnAt, finishAt, serveAt } from "../frontend/interlude.mjs";
 import {
   move,
+  crossing,
+  blocker,
   landing,
   attackTarget,
   speed,
@@ -11,9 +14,11 @@ import {
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const sign = (i) => (i % 2 ? -1 : 1);
 const spawn = (i) => ({ x: i < 2 ? -2 : 2, y: sign(i) * 5 });
-export function newMatch(easy = false) {
+export function newMatch(easy = false, level = 0, blocks = false) {
   const m = {
     easy,
+    level: easy ? 0 : level,
+    blocks,
     scene: null,
     girls: [false, true, true, false],
     free: [false, false, false, false],
@@ -72,7 +77,7 @@ export function input(m, i, msg) {
   if (msg.type === "ready" && m.phase !== "live") {
     if (m.phase === "over") {
       const bots = m.bots.slice();
-      Object.assign(m, newMatch(m.easy), {
+      Object.assign(m, newMatch(m.easy, m.level, m.blocks), {
         bots,
         girls: m.girls,
         ready: bots.slice(),
@@ -221,18 +226,75 @@ function launch(m, i, f) {
       ? { x: lastFlight.x, y: lastFlight.y }
       : f.from;
   m.flight = { ...f, t: 0, receiver, visualOrigin };
+  if (m.blocks) {
+    m.flight.net = crossing(f);
+    if (m.touches === 2 && f.y * s > 0) {
+      const defenders = [1 - (i % 2), 3 - (i % 2)];
+      const front = defenders.sort(
+        (a, b) =>
+          dist(m.players[a], { x: f.x, y: 0 }) -
+          dist(m.players[b], { x: f.x, y: 0 }),
+      )[0];
+      if (m.bots[front]) {
+        const skill = profile(m, front);
+        const attempt = m.easy
+          ? 0.18
+          : skill.spike === 0
+            ? 0.38
+            : skill.spike < 0.7
+              ? 0.57
+              : 0.72;
+        if (Math.random() < attempt) {
+          m.flight.front = front;
+          // Pick line or diagonal before the opponent aims. No tracking in midair.
+          m.flight.cover = clamp(
+            f.x * 0.79 + (Math.random() - 0.5) * 2.1,
+            -3.7,
+            3.7,
+          );
+        }
+      }
+    }
+  }
   if (!m.easy && m.bots[receiver] && f.y * s < 0) {
+    const skill = profile(m, receiver);
     const reaction = f.strong
       ? 0.49 + Math.random() * 0.34
       : 0.12 + Math.random() * 0.26;
-    const error = (f.strong ? 2.35 : 1.55) * Math.random() ** 2;
+    const error = (f.strong ? 2.35 : 1.55) * Math.random() ** 2 * skill.spread;
     const angle = Math.random() * Math.PI * 2;
     m.flight.defense = {
-      reaction,
+      reaction: reaction * skill.delay,
       x: f.x + error * Math.cos(angle),
       y: f.y + error * Math.sin(angle),
     };
   }
+}
+function block(m, i, f) {
+  const s = sign(i),
+    net = f.net;
+  // A centred block goes over. An edge touch stays on the defenders' side.
+  const back = Math.abs(m.players[i].x - net.x) < 0.43;
+  const y = (back ? -s : s) * (1.6 + Math.random() * 1.5);
+  const x = clamp(net.x + (Math.random() - 0.5) * 2.6, -3.75, 3.75);
+  m.last = i;
+  m.touches = back ? 0 : 1;
+  m.power = [];
+  m.events.push("block");
+  const from = { x: net.x, y: (back ? -s : s) * 0.001, z: net.z };
+  m.ball = { ...from };
+  launch(m, i, {
+    from,
+    x,
+    y,
+    duration: back ? 0.64 : 1.03,
+    endZ: back ? 0.76 : 1.75,
+    block: true,
+    serve: false,
+  });
+  // The blocker is allowed to take the second touch.
+  if (!back && dist(m.players[i], m.flight) < dist(m.players[i ^ 2], m.flight))
+    m.flight.receiver = i;
 }
 function hit(m, i, serve = false) {
   const s = sign(i),
@@ -245,6 +307,13 @@ function hit(m, i, serve = false) {
     return placed(m, i, contact, !!m.power[i]);
   }
   if (attackable && m.power[i]) return spike(m, i, m.ball, contact);
+  const skill = profile(m, i);
+  if (!serve && m.touches === 2 && m.bots[i] && skill.spike) {
+    const strong = Math.random() < skill.spike;
+    const target = attack(m, i, skill);
+    if (Math.random() < skill.miss) target.x = Math.sign(target.x || 1) * 4.45;
+    return placed(m, i, { ...contact, landing: target }, strong);
+  }
   m.events.push("hit");
   let x, y, duration;
   if (serve || ++m.touches === 3) {
@@ -255,6 +324,7 @@ function hit(m, i, serve = false) {
         ? (Math.random() - 0.5) * (m.easy || serve ? 8.6 : 9.15)
         : m.aim[i] * 0.94;
       y = -s * (2 + Math.random() * 5.7);
+      if (serve && m.bots[i] && skill.spike) x *= 0.91;
     }
     duration = serve ? 1.72 : 1.52;
     m.touches = 0;
@@ -313,16 +383,25 @@ export function step(m, dt) {
     const s = sign(i);
     let target = m.targets[i];
     if (m.bots[i]) {
-      target =
-        i === f.receiver
-          ? f.defense
-            ? f.t < f.defense.reaction
-              ? p
-              : f.defense
-            : f
-          : { x: i < 2 ? -1.9 : 1.9, y: s * (s * f.y > 0 ? 2 : 4.6) };
+      if (i === f.front) target = { x: f.cover, y: s * 0.52 };
+      else if (
+        f.net &&
+        f.t < f.net.time &&
+        f.y * s > 0 &&
+        Math.abs(p.y) <= 1.05
+      )
+        target = p;
+      else
+        target =
+          i === f.receiver
+            ? f.defense
+              ? f.t < f.defense.reaction
+                ? p
+                : f.defense
+              : f
+            : { x: i < 2 ? -1.9 : 1.9, y: s * (s * f.y > 0 ? 2 : 4.6) };
     }
-    move(p, target, dt, m.bots[i] ? 4.25 : speed);
+    move(p, target, dt, m.bots[i] ? profile(m, i).speed : speed);
   });
   const r = f.receiver;
   if (
@@ -340,8 +419,13 @@ export function step(m, dt) {
     prev = b.y;
   Object.assign(b, flightAt(f, f.total ? Math.min(f.total, f.t) : f.t));
   if (f.total && f.t >= f.total) b.z = 0;
-  if (prev * b.y <= 0 && (b.z < 2.43 || Math.abs(b.x) > 4))
-    return point(m, 1 - (m.last % 2), "Сетка");
+  if (prev * b.y <= 0 && prev !== b.y) {
+    const net = flightAt(f, (f.duration * f.from.y) / (f.from.y - f.y));
+    if (net.z < 2.43 || Math.abs(net.x) > 4)
+      return point(m, 1 - (m.last % 2), "Сетка");
+    const defender = blocker(m, f);
+    if (defender >= 0) return block(m, defender, f);
+  }
   if (
     u >= 1 &&
     b.z > 0 &&
@@ -351,7 +435,7 @@ export function step(m, dt) {
   ) {
     const candidates = [b.y > 0 ? 0 : 1, b.y > 0 ? 2 : 3].filter(
       (i) =>
-        i !== m.last &&
+        (i !== m.last || f.block) &&
         inZone(m.players[i], f.lock && i === f.receiver ? f : b),
     );
     if (candidates.length)

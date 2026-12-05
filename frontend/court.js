@@ -1,7 +1,15 @@
 import { celebration, service, serveAt } from "./interlude.mjs";
 import { kit, skinFor } from "./kit.mjs";
-import { descent, arc, pose, hand, stroke, smooth } from "./motion.mjs";
-import { attackTarget, guide, reach, flightAt } from "./physics.mjs";
+import {
+  blockPose,
+  descent,
+  arc,
+  pose,
+  hand,
+  stroke,
+  smooth,
+} from "./motion.mjs";
+import { blocker, attackTarget, guide, reach, flightAt } from "./physics.mjs";
 const canvas = document.querySelector("canvas"),
   ctx = canvas.getContext("2d"),
   bg = document.createElement("canvas"),
@@ -510,6 +518,28 @@ function animation(m, f, s, ps) {
     motion.stepY = Math.max(-18, Math.min(18, shiftY)) * weight;
     motions[i] = motion;
   }
+  const defend = blocker(m, f);
+  if (f.block) {
+    ends[0] = [X(f.from.x * s, 0), Y(0) - unit * 2.8];
+    if (f.t < 0.35) motions[m.last] = blockPose(f.t);
+  }
+  if (defend >= 0 && f.t <= f.net.time) {
+    const dt = f.t - f.net.time;
+    if (dt > -0.35) motions[defend] = blockPose(dt);
+    const touch = [X(f.net.x * s, 0), Y(0) - unit * 2.8];
+    const curve = arc(
+      ends[0],
+      touch,
+      f.net.time,
+      0.24 * unit,
+      Math.min(86, h * 0.18),
+    );
+    return {
+      motions,
+      screen: (time) => curve(Math.min(time, f.net.time)),
+      stop: f.net.time,
+    };
+  }
   const [a, b] = ends;
   const top = Math.min(86, h * 0.18);
   // Keep the ball above the tape when crossing it in either view.
@@ -692,7 +722,7 @@ export function draw(
       ? flightAt(f, f.t)
       : m?.ball || { x: -2.45, y: 5.9, z: 1.07 };
   let players = ps.map((p, i) => (i === seat && local ? local : p));
-  let { motions, screen } = animation(m, f, s, players);
+  let { motions, screen, stop } = animation(m, f, s, players);
   const scene = m?.scene,
     t = (scene?.t ?? 0) + Math.min(0.025, elapsed);
   let held = null;
@@ -711,7 +741,25 @@ export function draw(
   }
   for (let near of [false, true]) {
     if (near) c.drawImage(net, 0, 0, w, h);
-    if (near && g) target(f, s, g, screen);
+    if (
+      near &&
+      m?.blocks &&
+      m.phase === "live" &&
+      !f.serve &&
+      !f.block &&
+      ((m.touches === 2 && f.receiver % 2 !== seat % 2) ||
+        (f.net && f.y * s > 0 && f.t < f.net.time))
+    ) {
+      const p = players[seat],
+        x = p.x * s,
+        base = Y(0) - 2.43 * unit;
+      if (Math.abs(p.y) <= 1.05) {
+        const segment = [X(x - 0.74, 0), base, X(x + 0.74, 0), base];
+        line(segment, "#0968c2", 9);
+        line(segment, "white", 5);
+      }
+    }
+    if (near && g && !stop) target(f, s, g, screen);
     players
       .map((p, i) => ({ ...p, i }))
       .sort((a, b) => s * (a.y - b.y))
@@ -740,7 +788,7 @@ export function draw(
       motions[seat],
     );
   if (trace && m?.phase === "live" && f && f.t < f.duration)
-    trajectory(f, screen);
+    trajectory(stop ? { ...f, duration: stop } : f, screen);
   if (m?.phase === "live" && f?.strong) {
     for (let j = 10; j >= 1; j--) {
       const t = f.t - j * 0.014;
