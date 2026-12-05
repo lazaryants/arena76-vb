@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { newMatch, changeSeat, input, point, step } from "../backend/match.mjs";
+test("Внешность себя и роботов, защита выбора другого игрока", () => {
+  const m = newMatch();
+  changeSeat(m, 1, false);
+  const choose = (seat, girl) => input(m, 0, { type: "kit", seat, girl });
+  choose(0, true);
+  choose(1, false);
+  choose(2, false);
+  choose(3, true);
+  assert.deepEqual(m.girls, [true, true, false, true]);
+  choose(2, "yes");
+  choose(-1, true);
+  choose(4, true);
+  choose(1.5, true);
+  assert.deepEqual(m.girls, [true, true, false, true]);
+  m.ready.fill(true);
+  step(m, 0.01);
+  choose(0, false);
+  assert.equal(m.girls[0], true);
+  point(m, 0, "");
+  choose(0, false);
+  assert.equal(m.girls[0], false);
+});
+test("Сохранение формы при реванше", () => {
+  const m = newMatch();
+  input(m, 0, { type: "kit", seat: 2, girl: false });
+  m.phase = "over";
+  input(m, 0, { type: "ready" });
+  assert.deepEqual(m.girls, [false, true, false, false]);
+});

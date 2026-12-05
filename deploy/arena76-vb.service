@@ -1,0 +1,17 @@
+[Unit]
+Description=Arena76 Beach Volleyball
+After=network.target
+
+[Service]
+User=www-data
+WorkingDirectory=/opt/arena76-vb
+Environment=ORIGIN=https://vb.arena76.top
+ExecStart=/opt/arena76-vb/runtime/node backend/server.mjs
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
