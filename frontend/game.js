@@ -1,4 +1,5 @@
 import {
+  isPadTap,
   slideTarget,
   stickInput,
   stickStep,
@@ -320,6 +321,7 @@ let finger = null,
 let tilt = { x: 0, y: 0 };
 const velocity = { x: 0, y: 0 };
 let aimGrace = 0;
+const taps = new Map();
 const inputMode = $("#inputMode");
 let track = true,
   pointer = null;
@@ -330,6 +332,7 @@ function configurePad() {
   release();
   track = inputMode.value === "track";
   pad.classList.toggle("track", track);
+  $("#powerTip").textContent = track ? "Тап по тачпаду" : "Кнопка справа";
   showDestination = false;
   stick.setAttribute(
     "aria-label",
@@ -344,6 +347,11 @@ inputMode.onchange = () => {
   } catch {}
 };
 let serveGoal = null;
+function padPower() {
+  if (smash.disabled || !m || m.phase !== "live" || m.bots[seat]) return;
+  flush();
+  send({ type: "power" });
+}
 function slide(e, r) {
   const x = e.clientX - r.left;
   const y = e.clientY - r.top;
@@ -370,6 +378,12 @@ function slide(e, r) {
   if (performance.now() - last >= 14) flush();
 }
 function steer(e) {
+  if (track && taps.has(e.pointerId) && e.type === "pointermove") {
+    const start = taps.get(e.pointerId);
+    if (Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) <= 4)
+      return;
+    taps.delete(e.pointerId);
+  }
   if (e.pointerId !== finger) return;
   const r = (stickRect ??= stick.getBoundingClientRect());
   if (track) return slide(e, r);
@@ -380,10 +394,15 @@ function steer(e) {
   stick.firstElementChild.style.transform = `translate(${x * k}px,${y * k}px)`;
 }
 stick.onpointerdown = (e) => {
-  if (finger !== null || e.button !== 0) return;
+  if (e.button !== 0) return;
+  if (track) {
+    taps.set(e.pointerId, e);
+    stick.setPointerCapture(e.pointerId);
+  }
+  if (finger !== null) return;
   stickRect = null;
   finger = e.pointerId;
-  stick.setPointerCapture(finger);
+  if (!track) stick.setPointerCapture(finger);
   stick.classList.add("held");
   steer(e);
 };
@@ -396,6 +415,11 @@ window.addEventListener("resize", invalidateStickRect);
 window.addEventListener("scroll", invalidateStickRect, { passive: true });
 new ResizeObserver(invalidateStickRect).observe(stick);
 function release(e) {
+  if (e?.pointerId !== undefined) {
+    const start = taps.get(e.pointerId);
+    taps.delete(e.pointerId);
+    if (track && e.type === "pointerup" && isPadTap(start, e)) padPower();
+  } else taps.clear();
   if (finger === null || (e?.pointerId !== undefined && e.pointerId !== finger))
     return;
   finger = null;
@@ -423,9 +447,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) release();
 });
 smash.onpointerdown = (e) => {
-  if (e.button !== 0 || smash.disabled) return;
-  flush();
-  send({ type: "power" });
+  if (e.button === 0) padPower();
 };
 function drive(dt) {
   if (track || finger === null || !local) return;
@@ -452,6 +474,16 @@ function drive(dt) {
   }
 }
 function tick(now) {
+  const held = track && taps.get(finger);
+  if (held && now - held.timeStamp >= 260) {
+    taps.delete(finger);
+    if (local && !locked && showDestination && m.phase === "live") {
+      showDestination = false;
+      goal = { ...local };
+      pending = { type: "move", ...goal };
+      flush();
+    }
+  }
   const dt = Math.min(
     finger === null ? 0.05 : 0.085,
     Math.max(0, now - previous) / 1000,
@@ -641,6 +673,9 @@ function render() {
   const touch = pad.offsetHeight > 0;
   smash.disabled = m.phase !== "live" || m.bots[seat];
   smash.classList.toggle("charged", !!m.power[seat]);
+  stick.dataset.action = m.power[seat]
+    ? "Удар заряжен"
+    : "Тап — удар · Удержание — стоп";
   smash.textContent = m.power[seat] ? "Заряжен" : "Сильный удар";
   if (touch)
     hint.textContent = hint.textContent

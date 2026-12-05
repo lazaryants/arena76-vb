@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  isPadTap,
   slideTarget,
   stickInput,
   stickStep,
@@ -75,3 +76,11 @@ for (const seat of [0, 1]) {
     },
   );
 }
+
+test("Короткое касание отличается от свайпа и удержания", () => {
+  const start = { timeStamp: 100, clientX: 20, clientY: 40 };
+  assert.ok(isPadTap(start, { ...start, timeStamp: 220, clientX: 22 }));
+  assert.equal(isPadTap(start, { ...start, timeStamp: 400 }), false);
+  assert.equal(isPadTap(start, { ...start, clientY: 45 }), false);
+  assert.equal(isPadTap(null, start), false);
+});

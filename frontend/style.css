@@ -644,8 +644,17 @@ label.phoneTip {
   }
   #pad.track {
     position: relative;
-    gap: 14px;
-    padding-inline: 12px;
+    padding: 6px 0 max(0px, env(safe-area-inset-bottom));
+  }
+  #pad.track #smash {
+    display: none;
+  }
+  #pad.track:has(.charged) #stick {
+    border-color: #e16b21;
+    background-color: #fff1df;
+  }
+  #pad.track:has(.charged) #padMode {
+    color: #a53907;
   }
   #pad.track #stick {
     flex: 1;
@@ -659,7 +668,7 @@ label.phoneTip {
       #eef6ff;
   }
   #pad.track #stick:before {
-    content: "Тачпад";
+    content: attr(data-action);
     width: auto;
     height: auto;
     top: 22%;
@@ -684,8 +693,8 @@ label.phoneTip {
   }
   #pad.track #padMode {
     position: absolute;
-    left: 12px;
-    width: calc(100% - 38px - clamp(80px, 12dvh, 100px));
+    left: 0;
+    width: 100%;
     text-align: center;
     top: 54%;
     pointer-events: none;
@@ -695,22 +704,21 @@ label.phoneTip {
 }
 @media (orientation: landscape) and (max-height: 540px) and (any-pointer: coarse) {
   #arena:has(#pad.track:not([hidden])) {
-    padding-left: clamp(110px, 18vw, 155px);
-    padding-right: 96px;
+    padding: 0;
   }
   #pad.track {
-    position: absolute;
-    inset: auto 0 9%;
-    padding: 0 6px;
+    position: relative;
+    inset: auto;
+    padding-top: 4px;
+    pointer-events: auto;
   }
   #pad.track #stick {
-    flex: none;
-    width: calc(clamp(110px, 18vw, 155px) - 12px);
-    height: 55dvh;
+    height: clamp(74px, 24dvh, 118px);
   }
   #pad.track #padMode {
-    width: calc(clamp(110px, 18vw, 155px) - 12px);
-    left: 6px;
     bottom: auto;
+  }
+  #pad.track #stick:before {
+    top: 14%;
   }
 }

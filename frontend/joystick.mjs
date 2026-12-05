@@ -36,3 +36,13 @@ export function slideTarget(origin, dx, dy, seat, aiming) {
     y: depth * Math.max(aiming ? 0.65 : 0.35, Math.min(aiming ? 7.94 : 9, y)),
   };
 }
+
+// Once a swipe leaves the tolerance circle it stays a swipe, even on return.
+export function isPadTap(start, event) {
+  return (
+    !!start &&
+    event.timeStamp - start.timeStamp <= 240 &&
+    Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) <=
+      4
+  );
+}
