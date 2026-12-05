@@ -10,6 +10,7 @@ export function createGameServer(origin = "https://vb.arena76.top") {
   for (const name of [
     "index.html",
     "game.js",
+    "joystick.mjs",
     "style.css",
     "court.js",
     "physics.mjs",

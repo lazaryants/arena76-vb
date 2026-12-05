@@ -1,0 +1,25 @@
+// The thumb can travel past the drawn knob. Allow enough travel for precision
+// even on a small landscape screen, then cap diagonal speed at the run speed.
+export function stickInput(x, y, width) {
+  const distance = Math.hypot(x, y);
+  const travel = Math.max(40, width * 0.39);
+  const tilt = Math.min(1, Math.max(0, (distance - 2) / (travel - 2)));
+  const gain = (tilt * (0.48 + 0.52 * tilt)) / (distance || 1);
+  return { x: x * gain, y: y * gain };
+}
+
+// Average the filtered velocity across the frame, so a low refresh rate
+// doesn't make the initial step longer. Returning to centre stops immediately.
+export function stickStep(velocity, target, dt) {
+  if (!target.x && !target.y) {
+    velocity.x = velocity.y = 0;
+    return { x: 0, y: 0 };
+  }
+  const tau = 0.063;
+  const mix = -Math.expm1(-dt / tau);
+  const dx = (target.x - velocity.x) * mix;
+  const dy = (target.y - velocity.y) * mix;
+  velocity.x += dx;
+  velocity.y += dy;
+  return { x: target.x * dt - dx * tau, y: target.y * dt - dy * tau };
+}
