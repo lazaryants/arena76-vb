@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { stickInput, stickStep, stickRadius } from "../frontend/joystick.mjs";
+import {
+  slideTarget,
+  stickInput,
+  stickStep,
+  stickRadius,
+} from "../frontend/joystick.mjs";
 
 test("Джойстик различает лёгкое отклонение и полный бег", () => {
   for (const width of [94, 118, 122]) {
@@ -40,3 +45,33 @@ test("Поворот сглаживается, возврат в центр ос
   assert.deepEqual(stickStep(v, stickInput(0, 0, 110), 1 / 60), { x: 0, y: 0 });
   assert.deepEqual(v, { x: 0, y: 0 });
 });
+for (const seat of [0, 1]) {
+  const s = seat === 0 ? 1 : -1;
+  test(
+    "Тачпад сдвигает цель бега и прицел относительно камеры, место " + seat,
+    () => {
+      const start = { x: 0, y: 5 * s };
+      const goal = slideTarget(start, 28, -24, seat, false);
+      assert.deepEqual(goal, { x: 2 * s, y: 3 * s });
+      assert.deepEqual(slideTarget(goal, 0, 0, seat, false), goal);
+      assert.deepEqual(slideTarget(goal, -28, 24, seat, false), start);
+      assert.deepEqual(slideTarget({ x: 0, y: -4 * s }, 14, -12, seat, true), {
+        x: s,
+        y: -5 * s,
+      });
+    },
+  );
+  test(
+    "Тачпад ограничивает движение у сетки и позволяет сразу отойти, место " +
+      seat,
+    () => {
+      const net = slideTarget({ x: 0, y: 3 * s }, 0, -400, seat, false);
+      assert.equal(net.y, 0.35 * s);
+      assert.equal(slideTarget(net, 0, 12, seat, false).y, 1.35 * s);
+      assert.deepEqual(slideTarget({ x: 0, y: -4 * s }, 800, 400, seat, true), {
+        x: 3.94 * s,
+        y: -0.65 * s,
+      });
+    },
+  );
+}

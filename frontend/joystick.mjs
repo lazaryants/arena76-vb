@@ -23,3 +23,16 @@ export function stickStep(velocity, target, dt) {
   velocity.y += dy;
   return { x: target.x * dt - dx * tau, y: target.y * dt - dy * tau };
 }
+
+// Finger travel shifts the last destination, even when the runner is still
+// catching up. Both camera views use screen right and up as seen by the player.
+export function slideTarget(origin, dx, dy, seat, aiming) {
+  const side = seat % 2 ? -1 : 1;
+  const depth = aiming ? -side : side;
+  const xLimit = aiming ? 3.94 : 5;
+  const y = depth * origin.y + (aiming ? -dy : dy) / 12;
+  return {
+    x: Math.max(-xLimit, Math.min(xLimit, origin.x + (side * dx) / 14)),
+    y: depth * Math.max(aiming ? 0.65 : 0.35, Math.min(aiming ? 7.94 : 9, y)),
+  };
+}

@@ -1,4 +1,9 @@
-import { stickInput, stickStep, stickRadius } from "./joystick.mjs";
+import {
+  slideTarget,
+  stickInput,
+  stickStep,
+  stickRadius,
+} from "./joystick.mjs";
 import { kit } from "./kit.mjs";
 import {
   landing,
@@ -271,6 +276,7 @@ let pending,
   goal,
   frame = 0,
   previous = 0;
+let showDestination = false;
 function paint() {
   draw(
     m,
@@ -281,6 +287,7 @@ function paint() {
     Math.max(0, performance.now() - snapshotTime) / 1000,
     selected,
     m?.girls ?? preferred,
+    showDestination,
   );
 }
 trace.onchange = paint;
@@ -291,6 +298,7 @@ function flush() {
   pending = null;
 }
 function pointAt(e) {
+  showDestination = false;
   if (!m || m.bots[seat]) return;
   if (locked) {
     const aim = aimPosition(e, seat);
@@ -312,9 +320,59 @@ let finger = null,
 let tilt = { x: 0, y: 0 };
 const velocity = { x: 0, y: 0 };
 let aimGrace = 0;
+const inputMode = $("#inputMode");
+let track = true,
+  pointer = null;
+try {
+  if (localStorage.getItem("vb-input") === "stick") inputMode.value = "stick";
+} catch {}
+function configurePad() {
+  release();
+  track = inputMode.value === "track";
+  pad.classList.toggle("track", track);
+  showDestination = false;
+  stick.setAttribute(
+    "aria-label",
+    (track ? "Тачпад" : "Джойстик") + " движения и прицела",
+  );
+}
+configurePad();
+inputMode.onchange = () => {
+  configurePad();
+  try {
+    localStorage.setItem("vb-input", inputMode.value);
+  } catch {}
+};
+let serveGoal = null;
+function slide(e, r) {
+  const x = e.clientX - r.left;
+  const y = e.clientY - r.top;
+  stick.firstElementChild.style.transform = `translate(${x}px,${y}px)`;
+  const prev = pointer;
+  pointer = { x, y };
+  if (!prev || !m || m.bots[seat]) return;
+  const dx = x - prev.x,
+    dy = y - prev.y;
+  if (!dx && !dy) return;
+  if (m.scene?.type === "toss") {
+    serveGoal = slideTarget(serveGoal ?? m.players[seat], dx, dy, seat, false);
+    return;
+  }
+  if (!local || m.phase !== "live") return;
+  if (locked) {
+    selected = slideTarget(selected ?? m.flight.lock, dx, dy, seat, true);
+    pending = { type: "aim", ...selected };
+  } else {
+    goal = slideTarget(goal ?? local, dx, dy, seat, false);
+    showDestination = true;
+    pending = { type: "move", ...goal };
+  }
+  if (performance.now() - last >= 14) flush();
+}
 function steer(e) {
   if (e.pointerId !== finger) return;
   const r = (stickRect ??= stick.getBoundingClientRect());
+  if (track) return slide(e, r);
   const x = e.clientX - r.left - r.width / 2;
   const y = e.clientY - r.top - r.height / 2;
   tilt = stickInput(x, y, r.width);
@@ -326,10 +384,12 @@ stick.onpointerdown = (e) => {
   stickRect = null;
   finger = e.pointerId;
   stick.setPointerCapture(finger);
+  stick.classList.add("held");
   steer(e);
 };
 stick.onpointermove = steer;
 function invalidateStickRect() {
+  pointer = null;
   stickRect = null;
 }
 window.addEventListener("resize", invalidateStickRect);
@@ -339,9 +399,15 @@ function release(e) {
   if (finger === null || (e?.pointerId !== undefined && e.pointerId !== finger))
     return;
   finger = null;
+  pointer = null;
+  stick.classList.remove("held");
   tilt = { x: 0, y: 0 };
   velocity.x = velocity.y = aimGrace = 0;
   stick.firstElementChild.style.transform = "";
+  if (track) {
+    flush();
+    return;
+  }
   if (local && !locked && m.phase === "live") {
     goal = { ...local };
     pending = { type: "move", ...goal };
@@ -362,7 +428,7 @@ smash.onpointerdown = (e) => {
   send({ type: "power" });
 };
 function drive(dt) {
-  if (finger === null || !local) return;
+  if (track || finger === null || !local) return;
   if (aimGrace > 0) {
     aimGrace = Math.max(0, aimGrace - dt);
     return;
@@ -422,6 +488,7 @@ function sync() {
     // to centre it before moving the target after running into the zone.
     velocity.x = velocity.y = 0;
     aimGrace = active && finger !== null && (tilt.x || tilt.y) ? 0.12 : 0;
+    showDestination = false;
     locked = active;
     $("#padMode").textContent = locked ? "Прицел" : "Бег";
     pending = null;
@@ -435,12 +502,20 @@ function sync() {
 
   if (m.phase !== "live" || m.bots[seat]) {
     // A thumb held before the serve is still down on the first live frame.
+    showDestination = false;
+    if (m.scene?.type !== "toss" || m.bots[seat]) serveGoal = null;
     if (local || m.bots[seat]) release();
     local = null;
     goal = null;
   } else if (!local) {
     local = { ...m.players[seat] };
     goal = m.targets[seat];
+    if (track && serveGoal) {
+      goal = serveGoal;
+      showDestination = true;
+      send({ type: "move", ...goal });
+    }
+    serveGoal = null;
     previous = performance.now();
   } else {
     // Keep local input responsive while older snapshots are in transit.
@@ -571,7 +646,7 @@ function render() {
     hint.textContent = hint.textContent
       .replace("ЛКМ для силы", "Сильный удар")
       .replace("ЛКМ — удар", "Сильный удар")
-      .replace("Мышь", "Джойстик");
+      .replace("Мышь", track ? "Тачпад" : "Джойстик");
   const state = JSON.stringify([seat, m.started, m.bots, m.ready]);
   if (key !== state) {
     key = state;

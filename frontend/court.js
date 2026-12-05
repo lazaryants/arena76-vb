@@ -688,6 +688,7 @@ export function draw(
   elapsed = 0,
   selected = null,
   girls = m?.girls ?? [false, true, true, false],
+  showDestination = false,
 ) {
   const width = canvas.clientWidth,
     height = canvas.clientHeight;
@@ -766,6 +767,21 @@ export function draw(
       }
     }
     if (near && g && !stop) target(f, s, g, screen);
+    if (
+      near &&
+      showDestination &&
+      local &&
+      goal &&
+      Math.hypot(goal.x - local.x, goal.y - local.y) > 0.22
+    ) {
+      const y = goal.y * s,
+        px = X(goal.x * s, y),
+        py = Y(y),
+        r = Math.max(6, scale(y) * 0.23);
+      oval(px, py, r + 2, r * 0.65 + 2, "white");
+      oval(px, py, r, r * 0.65, "#0862dd");
+      oval(px, py, r * 0.37, r * 0.25, "white");
+    }
     players
       .map((p, i) => ({ ...p, i }))
       .sort((a, b) => s * (a.y - b.y))
