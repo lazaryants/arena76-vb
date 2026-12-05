@@ -1,4 +1,4 @@
-import { stickInput, stickStep } from "./joystick.mjs";
+import { stickInput, stickStep, stickRadius } from "./joystick.mjs";
 import { kit } from "./kit.mjs";
 import {
   landing,
@@ -307,26 +307,34 @@ function pointAt(e) {
 const pad = $("#pad"),
   stick = $("#stick"),
   smash = $("#smash");
-let finger = null;
+let finger = null,
+  stickRect = null;
 let tilt = { x: 0, y: 0 };
 const velocity = { x: 0, y: 0 };
 let aimGrace = 0;
 function steer(e) {
   if (e.pointerId !== finger) return;
-  const r = stick.getBoundingClientRect();
+  const r = (stickRect ??= stick.getBoundingClientRect());
   const x = e.clientX - r.left - r.width / 2;
   const y = e.clientY - r.top - r.height / 2;
   tilt = stickInput(x, y, r.width);
-  const k = Math.min(1, (r.width * 0.3) / (Math.hypot(x, y) || 1));
+  const k = Math.min(1, stickRadius(r.width) / (Math.hypot(x, y) || 1));
   stick.firstElementChild.style.transform = `translate(${x * k}px,${y * k}px)`;
 }
 stick.onpointerdown = (e) => {
   if (finger !== null || e.button !== 0) return;
+  stickRect = null;
   finger = e.pointerId;
   stick.setPointerCapture(finger);
   steer(e);
 };
 stick.onpointermove = steer;
+function invalidateStickRect() {
+  stickRect = null;
+}
+window.addEventListener("resize", invalidateStickRect);
+window.addEventListener("scroll", invalidateStickRect, { passive: true });
+new ResizeObserver(invalidateStickRect).observe(stick);
 function release(e) {
   if (finger === null || (e?.pointerId !== undefined && e.pointerId !== finger))
     return;

@@ -1,8 +1,8 @@
-// The thumb can travel past the drawn knob. Allow enough travel for precision
-// even on a small landscape screen, then cap diagonal speed at the run speed.
+// Use the same physical limit for drawing and input in both orientations.
+export const stickRadius = (width) => width * 0.3;
 export function stickInput(x, y, width) {
   const distance = Math.hypot(x, y);
-  const travel = Math.max(40, width * 0.39);
+  const travel = stickRadius(width);
   const tilt = Math.min(1, Math.max(0, (distance - 2) / (travel - 2)));
   const gain = (tilt * (0.48 + 0.52 * tilt)) / (distance || 1);
   return { x: x * gain, y: y * gain };
@@ -15,7 +15,7 @@ export function stickStep(velocity, target, dt) {
     velocity.x = velocity.y = 0;
     return { x: 0, y: 0 };
   }
-  const tau = 0.063;
+  const tau = 0.024;
   const mix = -Math.expm1(-dt / tau);
   const dx = (target.x - velocity.x) * mix;
   const dy = (target.y - velocity.y) * mix;
