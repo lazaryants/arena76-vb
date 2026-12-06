@@ -36,7 +36,7 @@ export function guide(m, seat) {
     f.y * (seat % 2 ? -1 : 1) <= 0
   )
     return null;
-  const out = Math.abs(f.x) > 4 || Math.abs(f.y) > 8;
+  const out = outside(f.contact?.landing ?? f);
   const mine = !out && f.receiver === seat && !m.bots[seat];
   return { mine, out, inside: mine && inZone(m.players[seat], f) };
 }
@@ -52,11 +52,13 @@ export function attackTarget(contact, cursorX, strong) {
   };
 }
 
-// World coordinates, with a small margin inside the tapes.
+// Include a strip of sand beyond the tapes. Touching a line is in.
+export const outside = (p) =>
+  Math.abs(p.x) > 4 + 1e-9 || Math.abs(p.y) > 8 + 1e-9;
 export function landing(x, y, seat) {
   return {
-    x: Math.max(-3.94, Math.min(3.94, x)),
-    y: (seat % 2 ? 1 : -1) * Math.max(0.65, Math.min(7.94, Math.abs(y))),
+    x: Math.max(-5, Math.min(5, x)),
+    y: (seat % 2 ? 1 : -1) * Math.max(0.65, Math.min(9, Math.abs(y))),
   };
 }
 
@@ -65,9 +67,15 @@ export function crossing(f) {
   if (!f || f.serve || f.block || f.from.y * f.y >= 0) return null;
   const time = (f.duration * f.from.y) / (f.from.y - f.y);
   const b = flightAt(f, time);
-  return Math.abs(b.x) <= 4 && b.z >= 2.43 && b.z <= 3.16
+  return Math.abs(b.x) <= 4 && b.z >= 2.43 && b.z <= blockTop
     ? { time, x: b.x, z: b.z }
     : null;
+}
+export const blockWidth = 0.74;
+export const blockDepth = 1.05;
+export const blockTop = 3.16;
+export function netX(from, to) {
+  return from.x + ((to.x - from.x) * from.y) / (from.y - to.y);
 }
 export function blocker(m, f) {
   if (!m.blocks || !f?.net) return -1;
@@ -76,8 +84,8 @@ export function blocker(m, f) {
     [i, i + 2]
       .filter(
         (j) =>
-          Math.abs(m.players[j].y) <= 1.05 &&
-          Math.abs(m.players[j].x - f.net.x) <= 0.74,
+          Math.abs(m.players[j].y) <= blockDepth &&
+          Math.abs(m.players[j].x - f.net.x) <= blockWidth,
       )
       .sort(
         (a, b) =>

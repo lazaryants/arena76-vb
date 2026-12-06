@@ -12,6 +12,8 @@ import {
   destination,
   move,
   speed,
+  outside,
+  blockDepth,
   blocker,
 } from "./physics.mjs";
 import { aimPosition, draw, position } from "./court.js";
@@ -637,7 +639,11 @@ function render() {
   if (g?.mine && m.flight.lock)
     hint.textContent = m.power[seat]
       ? "Цельтесь · Удар заряжен"
-      : "Цельтесь · ЛКМ для силы";
+      : m.blocks
+        ? "Навес над блоком · ЛКМ для силы"
+        : "Цельтесь · ЛКМ для силы";
+  if (g?.mine && m.flight.lock && outside(m.flight.lock))
+    hint.textContent = "Аут · Верните мишень на площадку";
   if (m.scene?.type === "toss")
     hint.textContent =
       "Подаёт пара " + team(m.server) + " · №" + (m.server < 2 ? 1 : 2);
@@ -649,7 +655,7 @@ function render() {
       !f.block &&
       f.y * (seat % 2 ? -1 : 1) > 0 &&
       m.touches === 0 &&
-      Math.abs(m.players[seat].y) <= 1.05 &&
+      Math.abs(m.players[seat].y) <= blockDepth &&
       m.ball.y * f.y < 0
     )
       hint.textContent = f.net
@@ -666,7 +672,7 @@ function render() {
           : "Блок! · Мяч вернулся";
     else if (m.touches === 2 && f.receiver % 2 !== seat % 2)
       hint.textContent =
-        Math.abs(m.players[seat].y) <= 1.05
+        Math.abs(m.players[seat].y) <= blockDepth
           ? "Блок · Закройте направление"
           : "Атака соперника · К сетке для блока";
   }
@@ -787,6 +793,7 @@ function connect(room) {
         m.flight?.receiver,
         m.flight?.strong,
         !!m.flight?.lock,
+        m.flight?.lock && outside(m.flight.lock),
         m.power[seat],
         m.easy,
         m.level,
@@ -794,7 +801,7 @@ function connect(room) {
         !!m.flight?.block,
         m.blocks && m.flight && blocker(m, m.flight),
         m.blocks && m.flight && m.ball.y * m.flight.y < 0,
-        m.blocks && Math.abs(m.players[seat].y) <= 1.05,
+        m.blocks && Math.abs(m.players[seat].y) <= blockDepth,
         m.touches,
         guide(m, seat),
       ]);

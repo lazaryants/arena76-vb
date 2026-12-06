@@ -9,7 +9,18 @@ import {
   stroke,
   smooth,
 } from "./motion.mjs";
-import { blocker, attackTarget, guide, reach, flightAt } from "./physics.mjs";
+import {
+  outside,
+  blockTop,
+  blockDepth,
+  blockWidth,
+  netX,
+  blocker,
+  attackTarget,
+  guide,
+  reach,
+  flightAt,
+} from "./physics.mjs";
 const canvas = document.querySelector("canvas"),
   ctx = canvas.getContext("2d"),
   bg = document.createElement("canvas"),
@@ -502,7 +513,8 @@ function animation(m, f, s, ps) {
     // Anchor to the pass, never to the running receiver. Keep the dig to the
     // side of the torso but limit its lateral offset over the sand.
     const anchor = [
-      X(point.x * s, y) + dx * size * (kind === "dig" ? 0.65 : 1),
+      X(point.x * s, y) +
+        dx * size * (f.total && incoming ? 0 : kind === "dig" ? 0.65 : 1),
       Y(y) + dy * size,
     ];
     ends.push(anchor);
@@ -554,7 +566,16 @@ function animation(m, f, s, ps) {
   }
   const curve = arc(a, b, f.duration, lift, top);
   function screen(t) {
-    if (t <= f.duration) return curve(t);
+    if (t <= f.duration) {
+      const pos = curve(t);
+      if (f.total) {
+        const world = flightAt(f, t);
+        const offset = a[0] - X(f.from.x * s, f.from.y * s);
+        pos[0] =
+          X(world.x * s, world.y * s) + offset * (1 - smooth(t / f.duration));
+      }
+      return pos;
+    }
     // A missed ball continues down to its true point on the sand.
     const v = ((f.endZ ?? 1.95) - f.from.z) / f.duration - 4.905 * f.duration;
     const fall =
@@ -563,9 +584,12 @@ function animation(m, f, s, ps) {
     const q = Math.min(1, (t - f.duration) / fall);
     const ground = flightAt(f, f.duration + fall);
     const gy = ground.y * s;
+    const bWorld = f.total && flightAt(f, Math.min(t, f.total));
     const prev = curve(f.duration - 0.001);
     return [
-      descent(b[0], X(ground.x * s, gy), (b[0] - prev[0]) * fall * 1000, q),
+      f.total
+        ? X(bWorld.x * s, bWorld.y * s)
+        : descent(b[0], X(ground.x * s, gy), (b[0] - prev[0]) * fall * 1000, q),
       descent(b[1], Y(gy), (b[1] - prev[1]) * fall * 1000, q),
     ];
   }
@@ -652,14 +676,17 @@ function aimMarker(f, s, cursor, strong, selected, playerPos, motion) {
     r = Math.max(12, scale(aim.y * s) * 0.42);
   const startX = X(f.x * s, f.y * s),
     startY = Y(f.y * s);
-  const color = strong ? "#d84008" : "#005acc";
+  const out = outside(aim);
+  const color = out ? "#bd1039" : strong ? "#d84008" : "#005acc";
   c.save();
   const py = playerPos.y * s,
     k = scale(py) / 50;
   const headX = X(playerPos.x * s, py) + motion.lean * k,
     headY = Y(py) + (motion.shift - 78) * k;
   const separation = Math.hypot(x - headX, y - headY);
-  c.globalAlpha = 0.33 + 0.67 * smooth((separation - r - 12 * k) / (20 * k));
+  c.globalAlpha = out
+    ? 1
+    : 0.33 + 0.67 * smooth((separation - r - 12 * k) / (20 * k));
 
   c.setLineDash([6, 7]);
   line([startX, startY, x, y], "#ffffffbd", 4);
@@ -677,6 +704,76 @@ function aimMarker(f, s, cursor, strong, selected, playerPos, motion) {
   oval(x, y, r * 0.3, r * 0.2, color);
   for (const d of [-1, 1])
     line([x + d * r * 0.75, y, x + d * r * 1.35, y], color, 3);
+  if (out) {
+    c.font = "bold 13px Arial";
+    c.textAlign = "center";
+    c.fillStyle = color;
+    c.fillRect(x - 22, y + 13, 44, 20);
+    c.fillStyle = "white";
+    c.fillText("АУТ", x, y + 28);
+  }
+  c.restore();
+}
+
+// Draw the same interval that the server tests at the plane of the net.
+function blockBands(m, f, seat, players, s, selected, goal) {
+  if (!m?.blocks || m.phase !== "live" || f.serve || f.block) return;
+  const pass = m.touches === 2 || (m.touches === 1 && m.power[f.receiver]);
+  const shot = m.touches === 0 && f.net && f.t < f.net.time;
+  if (!pass && !shot) return;
+  const team = pass ? 1 - (f.receiver % 2) : Number(f.y < 0);
+  const ours = team === seat % 2;
+  const aiming = pass && f.receiver === seat;
+  const aim = aiming
+    ? (selected ??
+      f.lock ??
+      attackTarget(f, goal?.x ?? m.targets[seat].x, m.power[seat]))
+    : null;
+  const cross = shot ? f.net.x : aim ? netX(f, aim) : null;
+  const base = Y(0) - 2.43 * unit,
+    top = base - (blockTop - 2.43) * unit;
+  c.save();
+  let visible = false,
+    covered = false;
+  for (const i of [team, team + 2]) {
+    const p = players[i];
+    if (Math.abs(p.y) > blockDepth) continue;
+    const left = X(Math.max(-4, p.x * s - blockWidth), 0);
+    const right = X(Math.min(4, p.x * s + blockWidth), 0);
+    if (right <= left) continue;
+    visible = true;
+    const hit = cross !== null && Math.abs(cross - p.x) <= blockWidth;
+    covered ||= hit;
+    const color = ours ? (hit ? "#008950" : "#075acf") : "#cc2e17";
+    c.fillStyle = color;
+    c.globalAlpha = 0.38;
+    c.fillRect(left, top, right - left, base - top);
+    c.globalAlpha = 1;
+    const bar = [left, base, left, top, right, top, right, base];
+    line(bar, "#fff", 7);
+    line(bar, color, 4);
+    line([left, base, right, base], color, 6);
+    for (let x = left + 6; x < right - 3; x += 11)
+      line([x, base - 3, x, base - 8], "white", 2);
+  }
+  if (visible && cross !== null && Math.abs(cross) <= 4) {
+    const x = X(cross * s, 0),
+      y = base - 6;
+    oval(x, y, 8, 8, "#fff");
+    oval(
+      x,
+      y,
+      6,
+      6,
+      ours
+        ? covered
+          ? "#00945b"
+          : "#ff9200"
+        : covered && m.power[seat]
+          ? "#c31b21"
+          : "#0960c8",
+    );
+  }
   c.restore();
 }
 export function draw(
@@ -742,30 +839,7 @@ export function draw(
   }
   for (let near of [false, true]) {
     if (near) c.drawImage(net, 0, 0, w, h);
-    if (
-      near &&
-      m?.blocks &&
-      m.phase === "live" &&
-      !f.serve &&
-      !f.block &&
-      ((m.touches === 2 && f.receiver % 2 !== seat % 2) ||
-        (f.net && f.y * s > 0 && f.t < f.net.time))
-    ) {
-      const p = players[seat],
-        x = p.x * s,
-        base = Y(0) - 2.43 * unit;
-      if (Math.abs(p.y) <= 1.05) {
-        const segment = [X(x - 0.74, 0), base, X(x + 0.74, 0), base];
-        line(segment, "#0968c2", 9);
-        const covered = blocker(m, f) === seat;
-        line(segment, covered ? "#51ffab" : "white", 5);
-        if (f.net && f.t < f.net.time) {
-          const hitX = X(f.net.x * s, 0);
-          oval(hitX, base, 7, 7, "#103459");
-          oval(hitX, base, 5, 5, covered ? "#51ffab" : "#ff9c33");
-        }
-      }
-    }
+    if (near) blockBands(m, f, seat, players, s, selected, goal);
     if (near && g && !stop) target(f, s, g, screen);
     if (
       near &&
@@ -851,7 +925,7 @@ export function aimPosition(e, seat) {
   const rect = canvas.getBoundingClientRect();
   const v = (e.clientY - rect.top) / h;
   if (v > 0.51) return null;
-  const y = Math.max(-8, Math.sqrt(Math.max(0, 324 + 1000 * (v - 0.51))) - 18);
+  const y = Math.max(-9, Math.sqrt(Math.max(0, 324 + 1000 * (v - 0.51))) - 18);
   const s = seat % 2 ? -1 : 1;
   return {
     type: "aim",

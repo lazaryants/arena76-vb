@@ -69,7 +69,7 @@ export function celebration(scene, targets, s, t) {
         x: blend(a.x, b.x, k),
         y:
           blend(a.y, b.y, k) +
-          side * (t >= returnAt && first !== team ? 1.25 : 0.38) * run,
+          side * (t >= returnAt && side * goal.x < 0 ? 1.25 : 0.38) * run,
       });
       const raise = smooth((t - 0.57) / 0.39) * smooth((1.36 - t) / 0.32);
       const reach = 32.5 * dir;

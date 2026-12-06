@@ -1,3 +1,4 @@
+import { landing, destination } from "./physics.mjs";
 // Use the same physical limit for drawing and input in both orientations.
 export const stickRadius = (width) => width * 0.3;
 export function stickInput(x, y, width) {
@@ -28,13 +29,11 @@ export function stickStep(velocity, target, dt) {
 // catching up. Both camera views use screen right and up as seen by the player.
 export function slideTarget(origin, dx, dy, seat, aiming) {
   const side = seat % 2 ? -1 : 1;
-  const depth = aiming ? -side : side;
-  const xLimit = aiming ? 3.94 : 5;
-  const y = depth * origin.y + (aiming ? -dy : dy) / 12;
-  return {
-    x: Math.max(-xLimit, Math.min(xLimit, origin.x + (side * dx) / 14)),
-    y: depth * Math.max(aiming ? 0.65 : 0.35, Math.min(aiming ? 7.94 : 9, y)),
-  };
+  const x = origin.x + (side * dx) / 14;
+  const y = Math.abs(origin.y) + (aiming ? -dy : dy) / 12;
+  return aiming
+    ? landing(x, Math.max(0.65, y), seat)
+    : destination({ x, y: Math.max(0.35, y) }, seat);
 }
 
 // Once a swipe leaves the tolerance circle it stays a swipe, even on return.

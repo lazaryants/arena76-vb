@@ -1,8 +1,11 @@
-import { profile, attack } from "./bots.mjs";
+import { profile, attack, attackMiss } from "./bots.mjs";
 import { clapAt, returnAt, finishAt, serveAt } from "../frontend/interlude.mjs";
 import {
   move,
   crossing,
+  outside,
+  blockTop,
+  blockDepth,
   blocker,
   landing,
   attackTarget,
@@ -13,7 +16,10 @@ import {
 } from "../frontend/physics.mjs";
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const sign = (i) => (i % 2 ? -1 : 1);
-const spawn = (i) => ({ x: i < 2 ? -2 : 2, y: sign(i) * 5 });
+const home = (m, i) => (i < 2 ? -1 : 1) * m.flank[i % 2];
+function drawFlanks() {
+  return [0, 1].map(() => (Math.random() < 0.5 ? -1 : 1));
+}
 export function newMatch(easy = false, level = 0, blocks = false) {
   const m = {
     easy,
@@ -35,12 +41,13 @@ export function newMatch(easy = false, level = 0, blocks = false) {
     aim: [0, 0, 0, 0],
     power: [],
     changes: 0,
+    flank: drawFlanks(),
   };
   reset(m);
   return m;
 }
 function reset(m) {
-  m.players = [0, 1, 2, 3].map(spawn);
+  m.players = [0, 1, 2, 3].map((i) => ({ x: 2 * home(m, i), y: sign(i) * 5 }));
   const p = m.players[m.server];
   p.y = 8.45 * sign(m.server);
   m.ball = { x: p.x, y: p.y, z: 1.4 };
@@ -140,12 +147,14 @@ export function point(m, team, reason) {
       m.note = "Матч выиграла пара " + (team ? "Б" : "А");
       return;
     }
+    m.flank = drawFlanks();
     m.score = [0, 0];
     m.order = [0, 1];
     m.server = (m.sets[0] + m.sets[1]) % 2;
   } else if ((m.score[0] + m.score[1]) % (third ? 5 : 7) === 0) {
     m.changes++;
-    m.note += " · Смена сторон";
+    m.flank = m.flank.map((x) => -x);
+    m.note += " · Смена сторон и позиций";
   }
   reset(m);
 }
@@ -156,7 +165,9 @@ function arm(m, i) {
   if (m.last === i && !f.serve && !f.strong && f.t <= 0.16 && f.attackable) {
     if (Math.sign(m.ball.y) !== sign(i)) return;
     // Continue from the current location so the ball never jumps backwards.
-    spike(m, i, m.ball, f.contact);
+    const contact = f.contact;
+    contact.landing ??= attackTarget(contact, m.targets[i].x, true);
+    placed(m, i, contact, true, true);
     return;
   }
   if (
@@ -167,17 +178,23 @@ function arm(m, i) {
 }
 // Choose the parabola by its landing point, then solve for the descending
 // contact so the defence still gets the usual marker and reach check.
-function placed(m, i, contact, strong) {
+function placed(m, i, contact, strong, late = false) {
   const from = { ...m.ball },
     endZ = strong ? 0.72 : 1.95;
+  const human = !m.bots[i];
   const target = contact.landing;
+  // A jump attack starts above the tape. A compensated late click must
+  // continue at the current ball height rather than teleporting upwards.
+  if (human && !late && !m.easy && strong) from.z = Math.max(from.z, 2.48);
+  if (!late) m.ball.z = from.z;
+  const clearance = human && !strong ? blockTop + 0.14 : 2.53;
   const u = from.y / (from.y - target.y);
   const minTime = Math.sqrt(
-    Math.max(0, 2.53 - from.z * (1 - u)) / (4.905 * u * (1 - u)),
+    Math.max(0, clearance - from.z * (1 - u)) / (4.905 * u * (1 - u)),
   );
   // Vary the ordinary bot shot between a lob and a flatter, blockable arc.
-  let time = strong ? (m.easy ? 1.32 : 1.12) : 1.76;
-  if (!strong && m.blocks && m.bots[i] && Math.random() < 0.46) {
+  let time = strong ? (m.easy ? 1.32 : human ? 0.94 : 1.12) : 1.76;
+  if (!strong && m.blocks && !m.easy && m.bots[i] && Math.random() < 0.46) {
     const height = 2.92 + Math.random() * 0.18;
     time = Math.min(
       time,
@@ -199,25 +216,10 @@ function placed(m, i, contact, strong) {
     endZ,
     serve: false,
     strong,
-    attackable: true,
+    attackable: human,
     contact,
     total,
   });
-}
-function spike(m, i, b, contact) {
-  if (contact?.landing) return placed(m, i, contact, true);
-  const { x, y } = attackTarget(contact, m.targets[i].x, true);
-  const from = { ...b },
-    endZ = 0.72;
-  // Preserve the height at contact. Give a late strike enough arc to clear the tape.
-  const u = Math.abs(from.y) / (Math.abs(from.y) + Math.abs(y));
-  const rise = 2.51 - (from.z * (1 - u) + endZ * u);
-  const required = Math.sqrt(Math.max(0, rise) / (4.905 * u * (1 - u)));
-  const duration = Math.max(m.easy ? 1.2 : 1.0, Math.min(1.38, required));
-  m.touches = 0;
-  m.power = [];
-  m.events.push("spike");
-  launch(m, i, { from, x, y, duration, endZ, strong: true, serve: false });
 }
 function launch(m, i, f) {
   const s = sign(i);
@@ -233,8 +235,8 @@ function launch(m, i, f) {
     !f.serve &&
     !f.block &&
     f.y * s < 0 &&
-    Math.abs(m.players[receiver].y) <= 1.05 &&
-    Math.abs(m.players[receiver ^ 2].y) > 1.05 &&
+    Math.abs(m.players[receiver].y) <= blockDepth &&
+    Math.abs(m.players[receiver ^ 2].y) > blockDepth &&
     Math.abs(f.y) > 2.2
   )
     receiver ^= 2;
@@ -322,38 +324,31 @@ function hit(m, i, serve = false) {
   m.last = i;
   const attackable = !serve && m.touches >= 1;
   const contact = attackable ? { x: m.flight.x, y: m.flight.y } : undefined;
-  if (attackable && m.flight.receiver === i && m.flight.lock) {
-    contact.landing = m.flight.lock;
-    return placed(m, i, contact, !!m.power[i]);
-  }
-  if (attackable && m.power[i]) return spike(m, i, m.ball, contact);
   const skill = profile(m, i);
-  if (!serve && m.touches === 2 && m.bots[i] && skill.spike) {
-    const strong = Math.random() < skill.spike;
+  if (attackable && !m.bots[i] && (m.touches === 2 || m.power[i])) {
+    const strong = !!m.power[i];
+    const locked = m.flight.receiver === i && m.flight.lock;
+    contact.landing = locked || attackTarget(contact, m.targets[i].x, strong);
+    return placed(m, i, contact, strong);
+  }
+  if (!serve && m.touches === 2 && m.bots[i]) {
+    const strong = skill.spike > 0 && Math.random() < skill.spike;
     const target = attack(m, i, skill);
-    if (Math.random() < skill.miss) target.x = Math.sign(target.x || 1) * 4.45;
+    if (!m.easy && Math.random() < attackMiss(m))
+      target.x = Math.sign(target.x || 1) * 4.45;
     return placed(m, i, { ...contact, landing: target }, strong);
   }
   m.events.push("hit");
   let x, y, duration;
-  if (serve || ++m.touches === 3) {
-    if (!serve && !m.bots[i]) {
-      ({ x, y } = attackTarget(contact, m.targets[i].x, false));
-    } else {
-      x = m.bots[i]
-        ? (Math.random() - 0.5) * (m.easy || serve ? 8.6 : 9.15)
-        : m.aim[i] * 0.94;
-      y = -s * (2 + Math.random() * 5.7);
-      if (serve && m.bots[i] && skill.spike) x *= 0.91;
-    }
-    if (m.blocks && !serve && m.bots[i] && !m.easy && Math.random() < 0.46) {
-      // Keep the original reception point and solve the height at the tape.
-      const u = m.ball.y / (m.ball.y - y);
-      duration = Math.sqrt((3.02 - 1.95) / (4.905 * u * (1 - u)));
-    } else duration = serve ? 1.72 : 1.52;
+  if (serve) {
+    x = m.bots[i] ? (Math.random() - 0.5) * 8.6 : m.aim[i] * 0.94;
+    y = -s * (2 + Math.random() * 5.7);
+    if (m.bots[i] && skill.spike) x *= 0.91;
+    duration = 1.72;
     m.touches = 0;
     m.power = [];
   } else {
+    m.touches++;
     x = clamp(p.x, -3.5, 3.5);
     y = s * (m.touches === 1 ? 2.5 : 1.4);
     duration = m.touches === 2 && m.free[i ^ 2] ? 1.55 : 1.32;
@@ -412,7 +407,7 @@ export function step(m, dt) {
         m.touches === 2 &&
         f.y * s < 0 &&
         !m.bots[i ^ 2] &&
-        Math.abs(m.players[i ^ 2].y) <= 1.05
+        Math.abs(m.players[i ^ 2].y) <= blockDepth
       )
         target = { x: -m.players[i ^ 2].x * 0.22, y: s * 4.4 };
       else if (i === f.front) target = { x: f.cover, y: s * 0.52 };
@@ -420,7 +415,7 @@ export function step(m, dt) {
         f.net &&
         f.t < f.net.time &&
         f.y * s > 0 &&
-        Math.abs(p.y) <= 1.05
+        Math.abs(p.y) <= blockDepth
       )
         target = p;
       else
@@ -431,7 +426,7 @@ export function step(m, dt) {
                 ? p
                 : f.defense
               : f
-            : { x: i < 2 ? -1.9 : 1.9, y: s * (s * f.y > 0 ? 2 : 4.6) };
+            : { x: home(m, i) * 1.9, y: s * (s * f.y > 0 ? 2 : 4.6) };
     }
     move(p, target, dt, m.bots[i] ? profile(m, i).speed : speed);
   });
@@ -463,6 +458,7 @@ export function step(m, dt) {
     b.z > 0 &&
     Math.abs(b.x) <= 4 &&
     Math.abs(b.y) <= 8 &&
+    !(f.contact?.landing && outside(f.contact.landing)) &&
     b.y * f.y > 0
   ) {
     const candidates = [b.y > 0 ? 0 : 1, b.y > 0 ? 2 : 3].filter(
@@ -477,7 +473,7 @@ export function step(m, dt) {
       );
   }
   if (b.z <= 0) {
-    const out = Math.abs(b.x) > 4 || Math.abs(b.y) > 8;
+    const out = outside(b);
     point(
       m,
       out ? 1 - (m.last % 2) : Number(b.y > 0),
