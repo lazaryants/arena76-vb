@@ -87,3 +87,20 @@ export function quickAttack(m, i, f) {
   }
   return target;
 }
+
+// More experienced servers aim deeper and hit faster. Even reliable
+// partners have a small chance of missing a line on a risky serve.
+export function botServe(m, i) {
+  const partner = profile(m, i).partner;
+  const tier = m.easy ? 0 : m.level + 1;
+  const power = partner ? 0.12 + tier * 0.1 : [0.05, 0.24, 0.54, 0.78][tier];
+  const radius = partner ? 0.45 : [0.75, 1.05, 0.83, 0.65][tier];
+  const risk = partner ? 0.11 : [0.17, 0.46, 0.36, 0.29][tier];
+  let x = (Math.random() - 0.5) * 5.6,
+    depth = 4 + Math.random() * 2.6;
+  if (Math.random() < risk) {
+    if (Math.random() < 0.5) x = Math.sign(x || 1) * (4 - radius * 0.55);
+    else depth = 8 - radius * 0.55;
+  }
+  return { x, y: i % 2 ? depth : -depth, radius, power };
+}

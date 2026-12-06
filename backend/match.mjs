@@ -1,4 +1,5 @@
-import { profile, attack, quickAttack } from "./bots.mjs";
+import { serveAim, scatter, serveFlight } from "../frontend/serve.mjs";
+import { profile, attack, quickAttack, botServe } from "./bots.mjs";
 import { clapAt, returnAt, finishAt, serveAt } from "../frontend/interlude.mjs";
 import {
   move,
@@ -40,7 +41,6 @@ export function newMatch(easy = false, level = 0, blocks = false) {
     ready: [false, true, true, true],
     events: [],
     note: "",
-    aim: [0, 0, 0, 0],
     power: [],
     changes: 0,
     flank: drawFlanks(),
@@ -48,7 +48,10 @@ export function newMatch(easy = false, level = 0, blocks = false) {
   reset(m);
   return m;
 }
+// Never serialize a pending serve in the shared WebSocket snapshot.
+const serves = new WeakMap();
 function reset(m) {
+  serves.delete(m);
   m.players = [0, 1, 2, 3].map((i) => ({ x: 2 * home(m, i), y: sign(i) * 5 }));
   const p = m.players[m.server];
   p.y = 8.45 * sign(m.server);
@@ -62,12 +65,12 @@ function reset(m) {
 }
 export function changeSeat(m, i, bot) {
   if (m.flight?.receiver === i) delete m.flight.quick;
+  if (i === m.server) serves.delete(m);
   m.bots[i] = bot;
   m.free[i] = false;
   if (m.flight?.receiver === i) delete m.flight.lock;
   m.ready[i] = bot;
   m.power[i] = 0;
-  m.aim[i] = 0;
 }
 export function input(m, i, msg) {
   if (m.bots[i] || !msg || m.scene?.type === "toss") return;
@@ -93,6 +96,13 @@ export function input(m, i, msg) {
         ready: bots.slice(),
       });
     }
+    if (msg.rematch && i === m.server && !msg.serve) return;
+    if (i === m.server && msg.serve) {
+      const { x, y, power } = msg.serve;
+      if (m.scene || m.ready[i] || ![x, y, power].every(Number.isFinite))
+        return;
+      serves.set(m, serveAim({ x, y }, i, clamp(power, 0, 1), m.easy));
+    }
     m.free[i] = msg.free === true;
     m.ready[i] = true;
     return;
@@ -114,7 +124,6 @@ export function input(m, i, msg) {
     f.lock = landing(msg.x, msg.y, i);
   if (f?.receiver === i && f.lock && msg.type === "move") return;
   if (msg.type === "move" && Number.isFinite(msg.x) && Number.isFinite(msg.y)) {
-    m.aim[i] = clamp(msg.x, -4, 4);
     if (m.phase === "live") m.targets[i] = destination(msg, i);
   }
   if (
@@ -276,13 +285,34 @@ function launch(m, i, f) {
     m.flight.net = crossing(f);
     if (m.touches === 2 && f.y * s > 0) prepareBlock(m, m.flight);
   }
+  if (f.serve && outside(f.contact.landing)) {
+    m.flight.out = true;
+    return;
+  }
   if (m.bots[receiver] && f.y * s < 0) {
     const skill = profile(m, receiver);
     const reaction = f.strong
       ? 0.49 + Math.random() * 0.34
       : 0.12 + Math.random() * 0.26;
     // Let children start a rally before exposing gaps in the defence.
-    const radius = f.strong ? 2.35 : m.easy && f.serve ? 0.65 : 1.55;
+    let radius = f.serve
+      ? m.easy
+        ? 0.65
+        : 1.25 + 0.9 * f.servePower
+      : f.strong
+        ? 2.35
+        : 1.55;
+    // Reading a fast, deep serve over the outside shoulder takes longer.
+    // Only the real landing matters, never the server's intended target.
+    let pressure = 0;
+    if (f.serve && !skill.partner) {
+      const landing = f.contact.landing;
+      const corner =
+        clamp((Math.abs(landing.x) - 2.2) / 1.35, 0, 1) *
+        clamp((Math.abs(landing.y) - 6.1) / 1.45, 0, 1);
+      radius += 2.5 * corner * (1 - f.servePower);
+      pressure = 0.42 * f.servePower + corner * (0.48 + 0.45 * f.servePower);
+    }
     const error = radius * Math.random() ** 2 * skill.spread;
     const angle = Math.random() * Math.PI * 2;
     // A spike into open sand forces a turn and a longer first step.
@@ -293,7 +323,9 @@ function launch(m, i, f) {
         : 0;
     m.flight.defense = {
       reaction:
-        skill.partner && !f.strong ? 0.08 : reaction * skill.delay + turn,
+        skill.partner && !f.strong
+          ? 0.08
+          : (reaction + pressure) * skill.delay + turn,
       x: f.x + error * Math.cos(angle),
       y: f.y + error * Math.sin(angle),
     };
@@ -377,21 +409,20 @@ function hit(m, i, serve = false) {
     return placed(m, i, { ...contact, landing: target }, strong);
   }
   m.events.push("hit");
-  let x, y, duration;
   if (serve) {
-    x = m.bots[i] ? (Math.random() - 0.5) * 8.6 : m.aim[i] * 0.94;
-    y = -s * (2 + Math.random() * 5.7);
-    if (m.bots[i] && (skill.partner || skill.spike || m.easy)) x *= 0.91;
-    duration = 1.72;
+    const aim = m.bots[i]
+      ? botServe(m, i)
+      : (serves.get(m) ?? serveAim({ x: 0, y: 6.45 }, i, 0, m.easy));
+    serves.delete(m);
     m.touches = 0;
     m.power = [];
-  } else {
-    m.touches++;
-    x = clamp(p.x, -3.5, 3.5);
-    y = s * (m.touches === 1 ? 2.5 : 1.4);
-    duration = m.touches === 2 && m.free[i ^ 2] ? 1.55 : 1.32;
+    return launch(m, i, serveFlight({ ...m.ball }, scatter(aim), aim.power));
   }
-  if (!serve) m.ball.z = 1.95;
+  m.touches++;
+  const x = clamp(p.x, -3.5, 3.5);
+  const y = s * (m.touches === 1 ? 2.5 : 1.4);
+  const duration = m.touches === 2 && m.free[i ^ 2] ? 1.55 : 1.32;
+  m.ball.z = 1.95;
   launch(m, i, {
     from: { ...m.ball },
     x,
@@ -460,7 +491,7 @@ export function step(m, dt) {
         target = p;
       else
         target =
-          i === f.receiver
+          i === f.receiver && !f.out
             ? f.defense
               ? f.t < f.defense.reaction
                 ? p

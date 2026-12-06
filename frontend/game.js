@@ -1,3 +1,4 @@
+import { serveAim, servePower } from "./serve.mjs";
 import {
   isPadTap,
   slideTarget,
@@ -177,12 +178,60 @@ function send(data) {
   if (ws?.readyState === 1) ws.send(JSON.stringify(data));
 }
 const ready = $("#ready");
+let serving = null,
+  press = null;
+const canServe = () =>
+  m?.phase === "ready" &&
+  !m.scene &&
+  seat === m.server &&
+  !m.bots[seat] &&
+  !m.ready[seat];
+function serveMode(active) {
+  serving = active ? { x: 0, y: seat % 2 ? 5.5 : -5.5 } : null;
+  press = null;
+  canvas.style.cursor = active ? "crosshair" : "";
+  $("#serveMeter").hidden = !active;
+  $("#padMode").textContent = active ? "Подача" : "Бег";
+  render();
+}
+function previewServe() {
+  if (!serving) return null;
+  const force =
+    press && !press.swipe ? servePower(performance.now() - press.start) : 0;
+  const aim = serveAim(serving, seat, force, m.easy);
+  const risk =
+    Math.abs(aim.x) + aim.radius > 4.000001 ||
+    Math.abs(aim.y) + aim.radius > 8.000001;
+  const hint = $("#hint");
+  const label = outside(aim) ? "Цель за линией" : risk ? "Риск аута" : "Подача";
+  const text =
+    label +
+    (press && !press.swipe
+      ? " · Отпустите для удара"
+      : pad.offsetHeight
+        ? " · Тап или удержание"
+        : " · Клик или удержание ЛКМ");
+  if (hint.textContent !== text) hint.textContent = text;
+  hint.classList.toggle("power", risk);
+  $("#serveFill").style.width = 35 + 65 * force + "%";
+  const caption =
+    force > 0 ? "Сила " + Math.round(35 + 65 * force) + "%" : "Обычная подача";
+  if ($("#serveLabel").textContent !== caption)
+    $("#serveLabel").textContent = caption;
+  return aim;
+}
 ready.onclick = () => {
   if (window.AudioContext) {
     audio ??= new AudioContext();
     audio.resume();
   }
-  send({ type: "ready", free: free.checked });
+  if (canServe()) {
+    pending = null;
+    release();
+    serveMode(true);
+    return;
+  }
+  send({ type: "ready", free: free.checked, rematch: m.phase === "over" });
 };
 window.addEventListener("keydown", (e) => {
   if (e.code === "Space" && !ready.hidden && !$("dialog[open]")) {
@@ -312,6 +361,7 @@ function paint() {
     selected,
     m?.girls ?? preferred,
     showDestination,
+    previewServe(),
   );
 }
 trace.onchange = paint;
@@ -388,6 +438,81 @@ inputMode.onchange = () => {
     localStorage.setItem("vb-input", inputMode.value);
   } catch {}
 };
+// Keep the target entirely local, including when others are slow to ready up.
+function servePointer(e) {
+  if (!serving) return;
+  e.stopImmediatePropagation();
+  if (!canServe() || (press && e.pointerId !== press.id)) return;
+  const padInput = e.currentTarget === stick;
+  const locate = () => {
+    if (e.currentTarget !== canvas) return;
+    const aim = aimPosition(e, seat, null);
+    if (aim) serving = serveAim(aim, seat, 0, m.easy);
+  };
+  if (e.type === "pointerdown" && e.button === 0) {
+    locate();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    press = {
+      id: e.pointerId,
+      start: performance.now(),
+      x: e.clientX,
+      y: e.clientY,
+      origin: serving,
+    };
+  } else if (e.type === "pointermove") {
+    if (padInput && press) {
+      const dx = e.clientX - press.x,
+        dy = e.clientY - press.y;
+      if (Math.hypot(dx, dy) > 6) press.swipe = true;
+      if (press.swipe)
+        serving = serveAim(
+          slideTarget(press.origin, dx, dy, seat, true),
+          seat,
+          0,
+          m.easy,
+        );
+    } else locate();
+  } else if (e.type === "pointerup" && press) {
+    const gesture = press;
+    press = null;
+    if (gesture.swipe) return;
+    locate();
+    const aim = serveAim(
+      serving,
+      seat,
+      servePower(performance.now() - gesture.start),
+      m.easy,
+    );
+    send({
+      type: "ready",
+      free: free.checked,
+      serve: { x: aim.x, y: aim.y, power: aim.power },
+    });
+    serveMode(false);
+    ready.disabled = true;
+    ready.textContent = "Подача выбрана";
+  } else if (e.type === "pointercancel" || e.type === "lostpointercapture")
+    press = null;
+}
+for (const el of [canvas, stick, smash]) {
+  for (const type of [
+    "pointerdown",
+    "pointermove",
+    "pointerup",
+    "pointercancel",
+    "lostpointercapture",
+  ])
+    el.addEventListener(type, servePointer, true);
+  el.addEventListener("contextmenu", (e) => {
+    if (serving) e.preventDefault();
+  });
+}
+window.addEventListener("blur", () => {
+  press = null;
+});
+window.addEventListener("keydown", (e) => {
+  if (serving && e.key === "Escape") serveMode(false);
+});
 let serveGoal = null;
 function padPower() {
   if (smash.disabled || !m || m.phase !== "live" || m.bots[seat]) return;
@@ -536,7 +661,8 @@ function tick(now) {
   }
   previous = now;
   paint();
-  if (local || pending || m?.scene) frame = requestAnimationFrame(tick);
+  if (serving || local || pending || m?.scene)
+    frame = requestAnimationFrame(tick);
 }
 canvas.onpointermove = pointAt;
 let lastTap = -Infinity;
@@ -625,7 +751,7 @@ function render() {
   $("#b").textContent = m.score[1];
   $("#set").textContent =
     Math.min(3, m.sets[0] + m.sets[1] + 1) + " партия · " + m.sets.join(":");
-  ready.hidden = !!m.scene || m.phase === "live" || m.bots[seat];
+  ready.hidden = !!serving || !!m.scene || m.phase === "live" || m.bots[seat];
   $("#board").classList.toggle(
     "toss",
     m.scene?.type === "toss" && m.server % 2 !== seat % 2,
@@ -636,7 +762,9 @@ function render() {
       ? "Реванш"
       : ready.disabled
         ? "Ждём остальных…"
-        : "Готов";
+        : canServe()
+          ? "Подать"
+          : "Готов";
   const hint = $("#hint");
   hint.hidden = false;
   hint.classList.toggle("live", m.phase === "live");
@@ -733,12 +861,17 @@ function render() {
           : "Атака соперника · К сетке для блока";
   }
   const touch = pad.offsetHeight > 0;
-  smash.disabled = m.phase !== "live" || m.bots[seat];
+  smash.disabled = !serving && (m.phase !== "live" || m.bots[seat]);
   smash.classList.toggle("charged", !!m.power[seat]);
   stick.dataset.action = m.power[seat]
     ? "Удар заряжен"
     : "Тап — удар · Удержание — стоп";
   smash.textContent = m.power[seat] ? "Заряжен" : "Сильный удар";
+  if (serving) {
+    hint.classList.add("live");
+    stick.dataset.action = "Свайп — цель · Удержание — сила";
+    smash.textContent = "Подать";
+  }
   if (touch)
     hint.textContent = hint.textContent
       .replace("ЛКМ для силы", "Сильный удар")
@@ -834,6 +967,7 @@ function connect(room) {
     if (data.match) {
       seat = data.seat;
       m = data.match;
+      if (serving && !canServe()) serveMode(false);
       snapshotTime = performance.now();
       m.events.forEach(beep);
       const next = JSON.stringify([
@@ -871,6 +1005,8 @@ function connect(room) {
     }
   };
   ws.onclose = () => {
+    serving = press = null;
+    $("#serveMeter").hidden = true;
     pad.hidden = true;
     release();
     cancelAnimationFrame(frame);

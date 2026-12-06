@@ -680,8 +680,11 @@ function trajectory(f, screen) {
   c.restore();
 }
 function target(f, s, g, screen) {
-  const x = f.x * s,
-    y = f.y * s,
+  // If no reception is possible, mark the actual out rather than the
+  // earlier point where an in-bounds serve would have been playable.
+  const mark = g.out && f.serve ? (f.contact?.landing ?? f) : f;
+  const x = mark.x * s,
+    y = mark.y * s,
     px = X(x, y),
     py = Y(y);
   const color = g.out
@@ -774,6 +777,39 @@ function ball(x, y, z, visual) {
   c.drawImage(panels, -r, -r, 2 * r, 2 * r);
   c.restore();
   c.drawImage(sheen, px - r, py - r, 2 * r, 2 * r);
+}
+
+function serveDisc(aim, s) {
+  const x = aim.x * s,
+    y = aim.y * s,
+    r = aim.radius;
+  const risk = Math.abs(x) + r > 4.000001 || Math.abs(y) + r > 8.000001;
+  const color = risk ? "#c92335" : "#0057ba";
+  c.save();
+  c.beginPath();
+  for (let j = 0; j <= 64; j++) {
+    const a = (j * Math.PI) / 32,
+      depth = y + r * Math.sin(a);
+    c.lineTo(X(x + r * Math.cos(a), depth), Y(depth));
+  }
+  c.closePath();
+  c.fillStyle = risk ? "#ed253438" : "#0275e338";
+  c.fill();
+  c.lineWidth = 5;
+  c.strokeStyle = "white";
+  c.stroke();
+  c.lineWidth = 2.5;
+  c.strokeStyle = color;
+  c.stroke();
+  const px = X(x, y),
+    py = Y(y);
+  oval(px, py, 6, 6, "white");
+  oval(px, py, 3.8, 3.8, color);
+  for (const d of [-1, 1]) {
+    line([px + d * 6, py, px + d * 13, py], color, 2);
+    line([px, py + d * 6, px, py + d * 13], color, 2);
+  }
+  c.restore();
 }
 
 function drawSandMark(mark, t) {
@@ -947,6 +983,7 @@ export function draw(
   selected = null,
   girls = m?.girls ?? [false, true, true, false],
   showDestination = false,
+  serveTarget = null,
 ) {
   const width = canvas.clientWidth,
     height = canvas.clientHeight;
@@ -1054,6 +1091,7 @@ export function draw(
           );
       });
   }
+  if (serveTarget) serveDisc(serveTarget, s);
   if (g?.mine && attacking(m, m.flight))
     aimMarker(
       f,

@@ -722,3 +722,30 @@ label.phoneTip {
     top: 14%;
   }
 }
+#serveMeter {
+  position: absolute;
+  bottom: 50px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 12px;
+  background: #102944ed;
+  padding: 7px 12px 10px;
+  color: white;
+  text-align: center;
+  width: min(215px, 75%);
+  font: bold 13px Arial;
+  pointer-events: none;
+}
+#serveMeter div {
+  margin-top: 6px;
+  height: 8px;
+  background: #ffffff38;
+  border-radius: 8px;
+  overflow: hidden;
+}
+#serveFill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #58dcff, #ffda44, #ff642e);
+  background-size: 190px 100%;
+}
