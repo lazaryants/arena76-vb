@@ -406,10 +406,12 @@ function body(i, girl, back, motion) {
     const step = (motion.stride ?? 0) * d;
     const lift = Math.max(0, (motion.lift ?? motion.stride ?? 0) * d);
     const lateral = (motion.runX ?? 0) * step;
-    const footX = d * (17 + motion.bend * 0.48) + lateral * 12;
-    const foot = -3 - motion.jump - lift * 11 + step * (motion.runY ?? 0) * 5;
+    const tuck = (motion.tuck ?? 0) * (motion.right === d ? 1 : 0.55);
+    const footX = d * (17 + motion.bend * 0.48 - 10 * tuck) + lateral * 12;
+    const foot =
+      -3 - motion.jump - tuck * 12 - lift * 11 + step * (motion.runY ?? 0) * 5;
     const thigh = d * (14 + motion.bend * 0.72) + lateral * 6;
-    const knee = -20 + motion.bend * 0.38 - motion.jump - lift * 6;
+    const knee = -20 + motion.bend * 0.38 - motion.jump - tuck * 4 - lift * 6;
     const hip = d * 7 + motion.lean,
       waist = -35 + motion.shift;
     line(
@@ -462,6 +464,11 @@ function body(i, girl, back, motion) {
     (!back && motion.kind === "dig" && motion.mix > 0.1);
   if (!frontArms) arms();
   c.save();
+  if (motion.twist) {
+    c.translate(0, -38);
+    c.transform(1, 0, -motion.twist, 1, 0, 0);
+    c.translate(0, 38);
+  }
   if (motion.slump) {
     c.translate(0, -38);
     c.rotate(motion.slump * 0.14 + (motion.nod ?? 0) * 0.1);
@@ -500,7 +507,8 @@ function player(x, y, i, me, back, motion, active, girl) {
   c.scale(size, size);
   c.lineCap = "round";
   c.lineJoin = "round";
-  oval(13, 1, 32, 6, "#8f55254a", 0.1);
+  const shade = 1 - (motion.tuck ?? 0) * 0.28;
+  oval(13, 1, 32 * shade, 6 * shade, "#8f55254a", 0.1);
   if (me || active) {
     c.beginPath();
     c.ellipse(0, 0, 27, 9, 0, 0, Math.PI * 2);
@@ -537,9 +545,21 @@ function projected(b, s) {
 }
 const rest = pose("idle", 0, 1, 1);
 const gaitStates = Array.from({ length: 4 }, () => ({}));
+// A block creates a new flight before the attacker has landed. Retain
+// only the pose clock, never a position or a movement target.
+let landingAfterBlock = null;
 function animation(m, f, s, ps) {
   const motions = Array(4).fill(rest);
-  if (!f || m.phase !== "live") return { motions };
+  if (!f || m.phase !== "live") {
+    landingAfterBlock = null;
+    return { motions };
+  }
+  if (!f.block) {
+    landingAfterBlock =
+      f.net && stroke(m, f, false) === "attack"
+        ? { seat: m.last, time: f.net.time, strong: !!f.strong }
+        : null;
+  }
   const ends = [];
   for (const incoming of [false, true]) {
     const i = incoming ? f.receiver : m.last;
@@ -564,7 +584,7 @@ function animation(m, f, s, ps) {
     if (time < -0.43 || time > 0.43 || distance > 1.85) continue;
     const motion = pose(kind, time, right, right, strong);
     const weight =
-      smooth(1 - Math.abs(time) / (incoming && !m.manual?.[i] ? 0.31 : 0.085)) *
+      smooth(1 - Math.abs(time) / (incoming ? 0.31 : 0.085)) *
       smooth((1.6 - distance) / 0.48);
     const py = p.y * s,
       k = scale(py) / 50;
@@ -577,7 +597,13 @@ function animation(m, f, s, ps) {
   const defend = blocker(m, f);
   if (f.block) {
     ends[0] = [X(f.from.x * s, 0), Y(0) - unit * 2.8];
-    if (f.t < 0.35) motions[m.last] = blockPose(f.t);
+    motions[m.last] = f.t < 0.35 ? blockPose(f.t) : rest;
+    if (landingAfterBlock) {
+      const { seat, time, strong } = landingAfterBlock;
+      const right = seat % 2 ? -s : s;
+      if (time + f.t < 0.43 && motions[seat] === rest)
+        motions[seat] = pose("attack", time + f.t, right, right, strong);
+    }
   }
   if (defend >= 0 && f.t <= f.net.time) {
     const dt = f.t - f.net.time;
@@ -816,8 +842,7 @@ function aimMarker(f, s, cursor, strong, selected, playerPos, motion) {
 // Draw the same interval that the server tests at the plane of the net.
 function blockBands(m, f, seat, players, s, selected, goal) {
   if (!m?.blocks || m.phase !== "live" || f.serve || f.block) return;
-  const pass =
-    m.touches === 2 || (m.touches === 1 && (m.power[f.receiver] || f.lock));
+  const pass = m.touches === 2 || (m.touches === 1 && m.power[f.receiver]);
   const shot = m.touches === 0 && f.net && f.t < f.net.time;
   if (!pass && !shot) return;
   const team = pass ? 1 - (f.receiver % 2) : Number(f.y < 0);
@@ -995,10 +1020,7 @@ export function draw(
           );
       });
   }
-  if (
-    g?.mine &&
-    (m.touches === 2 || (m.touches === 1 && (m.power[seat] || f.lock)))
-  )
+  if (g?.mine && (m.touches === 2 || (m.touches === 1 && m.power[seat])))
     aimMarker(
       f,
       s,

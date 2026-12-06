@@ -104,3 +104,27 @@ test("При смене камеры шаг зеркален, ноги чере�
     assert.ok(a.lift * b.lift < 0 && a.stride * b.stride < 0);
   }
 });
+
+test("Атака сохраняет прежнюю точку контакта и зеркальный замах", () => {
+  for (const right of [-1, 1]) {
+    for (const strong of [false, true]) {
+      const at = (t) => pose("attack", t, right, right, strong);
+      const palm = (p) => p.arms[right === 1 ? 1 : 0];
+      const guide = (p) => p.arms[right === 1 ? 0 : 1];
+      assert.deepEqual(hand("attack", right, right, strong), [
+        13 * right,
+        strong ? -148 : -139,
+      ]);
+      assert.ok(at(-0.29).bend > 10 && at(-0.29).jump === 0);
+      assert.ok(guide(at(-0.13))[5] < palm(at(-0.13))[5]);
+      assert.ok(palm(at(0))[5] < guide(at(0))[5]);
+      assert.ok(at(0).tuck > 0 && at(0).twist === 0);
+      assert.ok(at(0.29).bend > 8 && at(0.29).jump === 0);
+      assert.equal(at(0.43).tuck, 0);
+      assert.equal(at(0.43).mix, 0);
+      assert.ok(
+        strong ? palm(at(0.22))[4] * right < 0 : palm(at(0.22))[4] * right > 0,
+      );
+    }
+  }
+});

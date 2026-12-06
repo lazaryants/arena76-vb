@@ -722,8 +722,3 @@ label.phoneTip {
     top: 14%;
   }
 }
-
-@media (pointer: coarse) {
-  .tips .manualTip { display: none; }
-}
-.tips #lobTip[hidden] { display: none; }

@@ -7,29 +7,79 @@ export function stroke(m, f, incoming) {
   if (!incoming && f.serve) return "serve";
   const n = m.touches;
   if (incoming)
-    return n === 0
-      ? "dig"
-      : n === 1 && !m.power[f.receiver] && !f.lock
-        ? "set"
-        : "attack";
+    return n === 0 ? "dig" : n === 1 && !m.power[f.receiver] ? "set" : "attack";
   return n === 1 ? "dig" : n === 2 ? "set" : "attack";
 }
+// Shoulder, wrist and leg timing are visual only. At t=0 the palm stays
+// at the original contact anchor, including the softer tip's lower reach.
+function spikePose(t, right, strong) {
+  const load = smooth((t + 0.43) / 0.14);
+  const rise = smooth((t + 0.29) / 0.17);
+  const swing = smooth((t + 0.125) / 0.125);
+  const follow = smooth(t / (strong ? 0.16 : 0.22));
+  const settle = smooth((t - 0.26) / 0.17);
+  const mix = load * (1 - settle);
+  const jump = Math.max(0, 1 - (t / 0.26) ** 2) * (strong ? 30 : 21);
+  const bend =
+    12 * load * (1 - smooth((t + 0.29) / 0.085)) +
+    9 * smooth((t - 0.22) / 0.075) * (1 - smooth((t - 0.295) / 0.135));
+  const wind = rise * (1 - swing);
+  const lean = right * mix * (6 * wind - 4 * swing - (strong ? 4 : 1) * follow);
+  const twist = right * mix * (0.18 * wind - (strong ? 0.19 : 0.07) * follow);
+  const arms = [];
+  for (const d of [-1, 1]) {
+    const hitting = d === right;
+    // Both arms sweep back at take-off. The guide hand reaches first,
+    // then drops as the hitting elbow leads the wrist over the shoulder.
+    const ex = hitting
+      ? 29 + 8 * rise - 16 * swing + 5 * follow
+      : 27 - 3 * rise + 5 * swing;
+    const ey = hitting
+      ? -43 - 31 * rise - 11 * swing + (strong ? 29 : 16) * follow
+      : -43 - 34 * rise + 27 * swing;
+    const hx = hitting
+      ? 38 - 12 * rise - 9 * swing - (strong ? 26 : -10) * follow
+      : 36 - 23 * rise + 13 * swing;
+    const hy = hitting
+      ? -32 -
+        (strong ? 28 : 47) * rise -
+        (strong ? 49 : 30) * swing +
+        (strong ? 70 : 37) * follow
+      : -32 - 69 * rise + 66 * swing;
+    arms.push([
+      d * 11 + twist * 22,
+      -60,
+      d * (21 + (ex - 21) * mix),
+      -44 + (ey + 44) * mix,
+      d * (24 + (hx - 24) * mix),
+      -33 + (hy + 33) * mix,
+    ]);
+  }
+  return {
+    kind: "attack",
+    mix,
+    jump,
+    bend,
+    lean,
+    shift: bend - jump,
+    arms,
+    twist,
+    right,
+    tuck: jump / 30,
+    front: t > 0 && t < 0.34,
+  };
+}
+
 export function pose(kind, t, right, side, strong = false) {
+  if (kind === "attack") return spikePose(t, right, strong);
   const mix = smooth((t + 0.42) / 0.29) * smooth((0.42 - t) / 0.28);
-  const jump =
-    kind === "attack"
-      ? Math.max(0, 1 - (t / 0.28) ** 2) * (strong ? 30 : 21)
-      : 0;
+  const jump = 0;
   const bend =
     kind === "dig"
       ? 15 * mix
       : kind === "set"
         ? 6 * mix * smooth(-t / 0.18)
-        : kind === "attack"
-          ? 10 *
-            (smooth((t + 0.43) / 0.15) * smooth((-t - 0.12) / 0.16) +
-              smooth((t - 0.13) / 0.15) * smooth((0.43 - t) / 0.15))
-          : 0;
+        : 0;
   const follow = smooth(t / 0.22),
     swing = smooth((t + 0.16) / 0.16);
   const lean =
@@ -51,7 +101,7 @@ export function pose(kind, t, right, side, strong = false) {
       ey = -78 - 6 * follow;
       hx = d * 9;
       hy = -97 - 10 * follow;
-    } else if (kind === "attack" || kind === "serve") {
+    } else if (kind === "serve") {
       if (d === right) {
         ex = d * (33 - 12 * swing + 8 * follow);
         ey = -76 - 9 * swing + 14 * follow;

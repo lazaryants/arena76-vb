@@ -181,7 +181,7 @@ ready.onclick = () => {
     audio ??= new AudioContext();
     audio.resume();
   }
-  send({ type: "ready", free: free.checked, manual: manual.checked });
+  send({ type: "ready", free: free.checked });
 };
 window.addEventListener("keydown", (e) => {
   if (e.code === "Space" && !ready.hidden && !$("dialog[open]")) {
@@ -272,28 +272,9 @@ const free = $("#free");
 let locked = false,
   rawAim = null,
   selected = null;
-const manual = $("#manual");
-let drag = null;
-try {
-  manual.checked =
-    !matchMedia("(pointer: coarse)").matches &&
-    localStorage.getItem("vb-manual") === "1";
-} catch {}
-function modeChanged() {
-  endDrag(null, true);
-  if (manual.checked) free.checked = true;
-  $("#lobTip").hidden = !manual.checked;
-  try {
-    localStorage.setItem("vb-manual", manual.checked ? "1" : "0");
-  } catch {}
-  send({ type: "free", enabled: free.checked, manual: manual.checked });
-}
-manual.onchange = modeChanged;
 free.onchange = () => {
-  if (!free.checked) manual.checked = false;
-  modeChanged();
+  send({ type: "free", enabled: free.checked });
 };
-$("#lobTip").hidden = !manual.checked;
 let snapshotTime = 0;
 let pending,
   local,
@@ -302,13 +283,6 @@ let pending,
   previous = 0;
 let showDestination = false;
 function updateAimHint() {
-  if (drag) {
-    $("#hint").textContent =
-      outside(selected) && drag.strong
-        ? "АУТ · Сместите прицел внутрь"
-        : (drag.strong ? "Сильный удар" : "Навес") + " · Отпустите кнопку";
-    return;
-  }
   if (!locked || !m?.flight?.lock) return;
   const risk = outside(selected ?? m.flight.lock);
   const text = m.power[seat]
@@ -348,7 +322,7 @@ function setAim(aim) {
   const wasOutside = outside(selected ?? m.flight.lock);
   rawAim = landing(aim.x, aim.y, seat);
   selected = assistAim(rawAim, m, seat);
-  pending = { type: "aim", id: m.flight.id, ...selected };
+  pending = { type: "aim", ...selected };
   // Send a last-moment correction without waiting for the next frame.
   if (wasOutside && !outside(selected)) flush();
 }
@@ -358,22 +332,7 @@ let recovery = null;
 function pointAt(e) {
   showDestination = false;
   if (!m || m.bots[seat]) return;
-  if (drag) {
-    if (e.pointerId !== drag.pointer) return;
-    const rect = canvas.getBoundingClientRect();
-    const remaining =
-      m.flight.duration -
-      m.flight.t -
-      (performance.now() - snapshotTime) / 1000;
-    drag.retreat =
-      e.type === "pointermove" &&
-      remaining < 0.16 &&
-      (e.clientY - rect.top) / rect.height > 0.51
-        ? { move: position(e, seat), at: performance.now() }
-        : null;
-    const aim = aimPosition(e, seat, selected);
-    if (aim) setAim(aim);
-  } else if (locked) {
+  if (locked) {
     const aim = aimPosition(e, seat, selected ?? m.flight.lock);
     if (e.type === "pointermove" && e.pointerType === "mouse") {
       const rect = canvas.getBoundingClientRect();
@@ -576,64 +535,9 @@ function tick(now) {
   paint();
   if (local || pending || m?.scene) frame = requestAnimationFrame(tick);
 }
-// Release locally before the next snapshot. Even if the button stays
-// down through contact, the next flight always belongs to running again.
-function endDrag(e, cancel = false, expired = false) {
-  if (!drag || (e && e.pointerId !== drag.pointer)) return;
-  const { pointer, id, retreat } = drag;
-  drag = null;
-  if (!expired) send({ type: cancel ? "cancel" : "commit", id, ...selected });
-  pending = rawAim = selected = null;
-  if (
-    expired &&
-    retreat &&
-    m?.phase === "live" &&
-    !m.bots[seat] &&
-    performance.now() - retreat.at < 300 &&
-    (m.last === seat || m.flight.block)
-  ) {
-    goal = destination(retreat.move, seat);
-    send(retreat.move);
-  }
-  canvas.style.cursor = "";
-  if (canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
-  hud = "";
-}
-canvas.onpointerup = (e) => {
-  if (drag && drag.pointer === e.pointerId) {
-    pointAt(e);
-    endDrag(e);
-  }
-};
-canvas.onlostpointercapture = canvas.onpointercancel = (e) => endDrag(e, true);
-window.addEventListener("blur", () => endDrag(null, true));
-canvas.oncontextmenu = (e) => {
-  if (manual.checked) e.preventDefault();
-};
 canvas.onpointermove = pointAt;
 let lastTap = -Infinity;
 canvas.onpointerdown = (e) => {
-  if (manual.checked && e.pointerType === "mouse") {
-    const g = m && guide(m, seat);
-    if (
-      drag ||
-      !g?.inside ||
-      !m.touches ||
-      m.flight.block ||
-      (e.button !== 0 && e.button !== 2)
-    )
-      return;
-    e.preventDefault();
-    pending = recovery = null;
-    drag = { pointer: e.pointerId, id: m.flight.id, strong: e.button === 0 };
-    canvas.setPointerCapture(e.pointerId);
-    canvas.style.cursor = "crosshair";
-    goal = { ...m.players[seat] };
-    local = { ...goal };
-    selected = landing(m.flight.x, 5, seat);
-    send({ type: "hold", id: drag.id, strong: drag.strong });
-    return;
-  }
   if (e.button === 0) {
     pointAt(e);
     flush();
@@ -643,16 +547,7 @@ canvas.onpointerdown = (e) => {
   }
 };
 function sync() {
-  if (
-    drag &&
-    (m.phase !== "live" ||
-      m.flight?.id !== drag.id ||
-      m.flight.receiver !== seat ||
-      m.bots[seat])
-  )
-    endDrag(null, true, true);
   const active = !!(
-    !manual.checked &&
     m.phase === "live" &&
     m.flight.receiver === seat &&
     m.flight.lock
@@ -826,12 +721,6 @@ function render() {
   }
   const touch = pad.offsetHeight > 0;
   smash.disabled = m.phase !== "live" || m.bots[seat];
-  if (manual.checked && g?.mine && m.touches && !m.flight.block)
-    hint.textContent = m.flight.released
-      ? "Цель выбрана · Оставайтесь в зоне"
-      : g.inside
-        ? "ЛКМ — удар · ПКМ — навес"
-        : "Войдите в зону для прицела";
   smash.classList.toggle("charged", !!m.power[seat]);
   stick.dataset.action = m.power[seat]
     ? "Удар заряжен"
@@ -948,7 +837,6 @@ function connect(room) {
         m.flight?.receiver,
         m.flight?.strong,
         !!m.flight?.lock,
-        !!m.flight?.released,
         m.flight?.lock && outside(m.flight.lock),
         m.power[seat],
         m.easy,
@@ -968,7 +856,6 @@ function connect(room) {
     }
   };
   ws.onclose = () => {
-    endDrag(null, true, true);
     pad.hidden = true;
     release();
     cancelAnimationFrame(frame);
