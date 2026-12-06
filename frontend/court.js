@@ -11,6 +11,7 @@ import {
 } from "./motion.mjs";
 import {
   outside,
+  attackLanding,
   blockTop,
   blockDepth,
   blockWidth,
@@ -670,7 +671,10 @@ function ball(x, y, z, visual) {
   c.restore();
 }
 function aimMarker(f, s, cursor, strong, selected, playerPos, motion) {
-  const aim = selected ?? attackTarget(f, cursor, strong);
+  const aim = attackLanding(
+    selected ?? attackTarget(f, cursor, strong),
+    strong,
+  );
   const x = X(aim.x * s, aim.y * s),
     y = Y(aim.y * s),
     r = Math.max(12, scale(aim.y * s) * 0.42);
@@ -729,7 +733,11 @@ function blockBands(m, f, seat, players, s, selected, goal) {
       f.lock ??
       attackTarget(f, goal?.x ?? m.targets[seat].x, m.power[seat]))
     : null;
-  const cross = shot ? f.net.x : aim ? netX(f, aim) : null;
+  const cross = shot
+    ? f.net.x
+    : aim
+      ? netX(f, attackLanding(aim, m.power[seat]))
+      : null;
   const base = Y(0) - 2.43 * unit,
     top = base - (blockTop - 2.43) * unit;
   c.save();
@@ -746,17 +754,16 @@ function blockBands(m, f, seat, players, s, selected, goal) {
     covered ||= hit;
     const color = ours ? (hit ? "#008950" : "#075acf") : "#cc2e17";
     c.fillStyle = color;
-    c.globalAlpha = 0.38;
+    c.globalAlpha = hit && ours ? 0.15 : 0.075;
     c.fillRect(left, top, right - left, base - top);
-    c.globalAlpha = 1;
+    c.globalAlpha = hit && ours ? 0.85 : 0.6;
     const bar = [left, base, left, top, right, top, right, base];
-    line(bar, "#fff", 7);
-    line(bar, color, 4);
-    line([left, base, right, base], color, 6);
-    for (let x = left + 6; x < right - 3; x += 11)
-      line([x, base - 3, x, base - 8], "white", 2);
+    line(bar, "#fff", 3.5);
+    line(bar, color, 2);
+    line([left, base, right, base], color, 2.5);
   }
   if (visible && cross !== null && Math.abs(cross) <= 4) {
+    c.globalAlpha = 0.94;
     const x = X(cross * s, 0),
       y = base - 6;
     oval(x, y, 8, 8, "#fff");
@@ -921,10 +928,15 @@ export function position(e, seat) {
   };
 }
 
-export function aimPosition(e, seat) {
+export function aimPosition(e, seat, current) {
   const rect = canvas.getBoundingClientRect();
   const v = (e.clientY - rect.top) / h;
-  if (v > 0.51) return null;
+  if (v > 0.51) {
+    // Returning to our half rescues a stray aim without disturbing a good one.
+    return current && outside(current)
+      ? { type: "aim", ...attackLanding(current, false) }
+      : null;
+  }
   const y = Math.max(-9, Math.sqrt(Math.max(0, 324 + 1000 * (v - 0.51))) - 18);
   const s = seat % 2 ? -1 : 1;
   return {

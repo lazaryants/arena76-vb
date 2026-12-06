@@ -411,6 +411,9 @@ for (const s of [-1, 1])
             receiver: i,
           });
           m.players[i] = { x: f.x, y: f.y };
+          // Keep both defenders out of reception range regardless of the
+          // random opening formation. This test follows the shot to the sand.
+          for (const j of [1 - i, 3 - i]) m.players[j] = { x: 0, y: -2 * s };
           m.targets = structuredClone(m.players);
           m.ball = flightAt(f, f.t);
           input(m, i, { type: "free", enabled: true });
@@ -419,14 +422,45 @@ for (const s of [-1, 1])
           if (strong) input(m, i, { type: "power" });
           step(m, 1 / 120);
           assert.equal(!!m.flight.net, strong);
-          assert.equal(guide(m, 1 - i).out, out);
+          assert.equal(guide(m, 1 - i).out, out && strong);
           advance(m, 3);
-          assert.equal(m.score[out ? 1 - i : i], 1);
+          assert.equal(m.score[out && strong ? 1 - i : i], 1);
+          const expectedX =
+            !strong && Math.abs(x) > 4 ? Math.sign(x) * 3.65 : x;
+          const expectedY = !strong && y > 8 ? 7.6 : y;
           assert.ok(
-            Math.abs(m.scene.ball.x - x) < 1e-7 &&
-              Math.abs(m.scene.ball.y + s * y) < 1e-7,
+            Math.abs(m.scene.ball.x - expectedX) < 1e-7 &&
+              Math.abs(m.scene.ball.y + s * expectedY) < 1e-7,
           );
         }
       },
     );
   }
+
+test("После предупреждения об ауте можно поправить заряженный удар до касания", () => {
+  const m = newMatch(false, 1, true);
+  m.phase = "live";
+  m.touches = 2;
+  m.last = 2;
+  m.players[0] = { x: 1, y: 1.4 };
+  m.targets = structuredClone(m.players);
+  const f = (m.flight = {
+    from: { x: -2, y: 2.5, z: 1.95 },
+    x: 1,
+    y: 1.4,
+    duration: 1.4,
+    t: 1.1,
+    receiver: 0,
+  });
+  m.ball = flightAt(f, f.t);
+  input(m, 0, { type: "free", enabled: true });
+  step(m, 1 / 120);
+  input(m, 0, { type: "power" });
+  input(m, 0, { type: "aim", x: -5, y: -9 });
+  assert.deepEqual(f.lock, { x: -5, y: -9 });
+  advance(m, 0.25);
+  input(m, 0, { type: "aim", x: 2.8, y: -5 });
+  advance(m, 0.06);
+  assert.ok(m.flight.strong);
+  assert.deepEqual(m.flight.contact.landing, { x: 2.8, y: -5 });
+});

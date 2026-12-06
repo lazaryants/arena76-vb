@@ -9,6 +9,7 @@ import {
   blocker,
   landing,
   attackTarget,
+  attackLanding,
   speed,
   destination,
   flightAt,
@@ -166,7 +167,10 @@ function arm(m, i) {
     if (Math.sign(m.ball.y) !== sign(i)) return;
     // Continue from the current location so the ball never jumps backwards.
     const contact = f.contact;
-    contact.landing ??= attackTarget(contact, m.targets[i].x, true);
+    contact.landing =
+      contact.powerTarget ??
+      contact.landing ??
+      attackTarget(contact, m.targets[i].x, true);
     placed(m, i, contact, true, true);
     return;
   }
@@ -328,7 +332,11 @@ function hit(m, i, serve = false) {
   if (attackable && !m.bots[i] && (m.touches === 2 || m.power[i])) {
     const strong = !!m.power[i];
     const locked = m.flight.receiver === i && m.flight.lock;
-    contact.landing = locked || attackTarget(contact, m.targets[i].x, strong);
+    contact.landing = attackLanding(
+      locked || attackTarget(contact, m.targets[i].x, strong),
+      strong,
+    );
+    if (locked && outside(locked) && !strong) contact.powerTarget = locked;
     return placed(m, i, contact, strong);
   }
   if (!serve && m.touches === 2 && m.bots[i]) {

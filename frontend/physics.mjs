@@ -62,6 +62,16 @@ export function landing(x, y, seat) {
   };
 }
 
+// A lob aimed beyond a tape falls just inside it. Keep deliberate line
+// shots intact, and retain the raw cursor for switching to a power shot.
+export function attackLanding(target, strong) {
+  if (strong || !outside(target)) return target;
+  return {
+    x: Math.abs(target.x) > 4 ? Math.sign(target.x) * 3.65 : target.x,
+    y: Math.abs(target.y) > 8 ? Math.sign(target.y) * 7.6 : target.y,
+  };
+}
+
 // The ball may be blocked only on its first crossing after an attack.
 export function crossing(f) {
   if (!f || f.serve || f.block || f.from.y * f.y >= 0) return null;

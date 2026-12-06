@@ -280,7 +280,23 @@ let pending,
   frame = 0,
   previous = 0;
 let showDestination = false;
+function updateAimHint() {
+  if (!locked || !m?.flight?.lock) return;
+  const risk = outside(selected ?? m.flight.lock);
+  const text = m.power[seat]
+    ? risk
+      ? "Аут · Сместите прицел внутрь"
+      : "Цельтесь · Удар заряжен"
+    : risk
+      ? "Навес в поле · Сильный удар в аут"
+      : (m.blocks ? "Навес над блоком" : "Цельтесь") +
+        " · " +
+        (pad.offsetHeight ? "Сильный удар" : "ЛКМ для силы");
+  const hint = $("#hint");
+  if (hint.textContent !== text) hint.textContent = text;
+}
 function paint() {
+  updateAimHint();
   draw(
     m,
     seat,
@@ -300,14 +316,20 @@ function flush() {
   send(pending);
   pending = null;
 }
+function setAim(aim) {
+  const wasOutside = outside(selected ?? m.flight.lock);
+  selected = landing(aim.x, aim.y, seat);
+  pending = { type: "aim", ...selected };
+  // Send a last-moment correction without waiting for the next frame.
+  if (wasOutside && !outside(selected)) flush();
+}
 function pointAt(e) {
   showDestination = false;
   if (!m || m.bots[seat]) return;
   if (locked) {
-    const aim = aimPosition(e, seat);
+    const aim = aimPosition(e, seat, selected ?? m.flight.lock);
     if (!aim) return;
-    pending = aim;
-    selected = landing(aim.x, aim.y, seat);
+    setAim(aim);
   } else {
     pending = position(e, seat);
     if (m.phase === "live") goal = destination(pending, seat);
@@ -370,8 +392,7 @@ function slide(e, r) {
   }
   if (!local || m.phase !== "live") return;
   if (locked) {
-    selected = slideTarget(selected ?? m.flight.lock, dx, dy, seat, true);
-    pending = { type: "aim", ...selected };
+    setAim(slideTarget(selected ?? m.flight.lock, dx, dy, seat, true));
   } else {
     goal = slideTarget(goal ?? local, dx, dy, seat, false);
     showDestination = true;
@@ -462,8 +483,7 @@ function drive(dt) {
   const side = seat % 2 ? -1 : 1;
   if (locked) {
     const a = selected ?? m.flight.lock;
-    selected = landing(a.x + side * dx * 8, a.y + side * dy * 8, seat);
-    pending = { type: "aim", ...selected };
+    setAim(landing(a.x + side * dx * 8, a.y + side * dy * 8, seat));
   } else {
     goal = destination(
       {
@@ -636,14 +656,6 @@ function render() {
   )
     hint.textContent =
       (m.power[seat] ? "Удар заряжен" : "Атака") + " · Мышь ← → для прицела";
-  if (g?.mine && m.flight.lock)
-    hint.textContent = m.power[seat]
-      ? "Цельтесь · Удар заряжен"
-      : m.blocks
-        ? "Навес над блоком · ЛКМ для силы"
-        : "Цельтесь · ЛКМ для силы";
-  if (g?.mine && m.flight.lock && outside(m.flight.lock))
-    hint.textContent = "Аут · Верните мишень на площадку";
   if (m.scene?.type === "toss")
     hint.textContent =
       "Подаёт пара " + team(m.server) + " · №" + (m.server < 2 ? 1 : 2);
@@ -722,6 +734,7 @@ function render() {
         : "Можно занять место робота до первой подачи.");
   }
   sync();
+  updateAimHint();
 }
 const level = $("#level"),
   blocks = $("#blocks");
