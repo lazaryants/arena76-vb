@@ -32,6 +32,10 @@ for (const team of [0, 1])
         assert.equal(palms.length, team === 0 ? 2 : 1);
         assert.equal(players[j].y, team === 0 ? 4.3 : -4.3);
       }
+      const after = celebration(scene, m.players, camera, clapAt + 0.2).motions;
+      assert.ok(after[team].cheer > 0.95 && after[team + 2].cheer > 0.95);
+      const sad = celebration(scene, m.players, camera, 0.5).motions;
+      assert.notDeepEqual(sad[1 - team].arms, sad[3 - team].arms);
       const end = celebration(scene, m.players, camera, finishAt);
       end.players.forEach((p, i) =>
         assert.ok(

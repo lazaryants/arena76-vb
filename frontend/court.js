@@ -2,6 +2,8 @@ import { celebration, service, serveAt } from "./interlude.mjs";
 import { kit, skinFor } from "./kit.mjs";
 import {
   blockPose,
+  strideAt,
+  runPose,
   descent,
   arc,
   pose,
@@ -9,7 +11,19 @@ import {
   stroke,
   smooth,
 } from "./motion.mjs";
-import { blocker, attackTarget, guide, reach, flightAt } from "./physics.mjs";
+import {
+  outside,
+  attackLanding,
+  blockTop,
+  blockDepth,
+  blockWidth,
+  netX,
+  blocker,
+  attackTarget,
+  guide,
+  reach,
+  flightAt,
+} from "./physics.mjs";
 const canvas = document.querySelector("canvas"),
   ctx = canvas.getContext("2d"),
   bg = document.createElement("canvas"),
@@ -335,25 +349,54 @@ function landscape() {
   }
 }
 const stills = new Map();
-function standing(i, girl, back) {
+// Keep at most two 12-frame cycles per player. Reverse the phase for
+// opposite travel while keeping the same foot lifted.
+const cycles = [];
+const frames = 12;
+function running(state) {
+  const across = Math.abs(state.dx) > Math.abs(state.dy);
+  const sign = Math.sign(across ? state.dx : state.dy);
+  const frame = Math.round((sign * state.phase * frames) / (2 * Math.PI));
+  return {
+    cycle: ((frame + frames) % frames) + (across ? 0 : frames),
+    mix: 1,
+  };
+}
+function sprite(i, girl, back, cycle) {
   const id = i * 4 + Number(girl) * 2 + Number(back);
-  if (!stills.has(id)) {
+  const run = cycle != null;
+  if (run && cycles[i]?.id !== id) cycles[i] = { id, images: new Map() };
+  const cache = run ? cycles[i].images : stills;
+  const key = run ? cycle : id;
+  if (!cache.has(key)) {
     const layer = document.createElement("canvas");
-    layer.width = 192;
-    layer.height = 342;
+    layer.width = run ? 160 : 192;
+    layer.height = run ? 228 : 342;
     const previous = c;
     try {
       c = layer.getContext("2d");
-      c.scale(3, 3);
-      c.translate(32, 106);
+      const ratio = run ? 2 : 3;
+      c.scale(ratio, ratio);
+      c.translate(run ? 40 : 32, 106);
       c.lineCap = c.lineJoin = "round";
-      body(i, girl, back, rest);
-      stills.set(id, layer);
+      const p = run
+        ? runPose(
+            {
+              phase: ((cycle % frames) * 2 * Math.PI) / frames,
+              dx: Number(cycle < frames),
+              dy: Number(cycle >= frames),
+            },
+            1,
+          )
+        : rest;
+      if (run) p.lean = 0;
+      body(i, girl, back, p);
+      cache.set(key, layer);
     } finally {
       c = previous;
     }
   }
-  return stills.get(id);
+  return cache.get(key);
 }
 function body(i, girl, back, motion) {
   const [skin, light] = skinFor(i);
@@ -361,18 +404,20 @@ function body(i, girl, back, motion) {
   c.translate(motion.stepX ?? 0, motion.stepY ?? 0);
   for (const d of [-1, 1]) {
     const step = (motion.stride ?? 0) * d;
-    const spread = 17 + motion.bend * 0.48 + step * 4,
-      foot = -3 - motion.jump - Math.max(0, step) * 10;
-    const thigh = d * (14 + motion.bend * 0.72),
-      knee = -20 + motion.bend * 0.38 - motion.jump - Math.max(0, step) * 6;
+    const lift = Math.max(0, (motion.lift ?? motion.stride ?? 0) * d);
+    const lateral = (motion.runX ?? 0) * step;
+    const footX = d * (17 + motion.bend * 0.48) + lateral * 12;
+    const foot = -3 - motion.jump - lift * 11 + step * (motion.runY ?? 0) * 5;
+    const thigh = d * (14 + motion.bend * 0.72) + lateral * 6;
+    const knee = -20 + motion.bend * 0.38 - motion.jump - lift * 6;
     const hip = d * 7 + motion.lean,
       waist = -35 + motion.shift;
     line(
-      [hip, waist, thigh, knee, d * spread, foot, d * (spread + 4), foot + 1],
+      [hip, waist, thigh, knee, footX, foot, footX + d * 4, foot + 1],
       skin,
       9,
     );
-    line([hip, waist, thigh, knee - 1, d * spread, foot - 2], light, 5);
+    line([hip, waist, thigh, knee - 1, footX, foot - 2], light, 5);
     line(
       [hip, -40 + motion.shift, hip * 0.52 + thigh * 0.48, -29 + motion.shift],
       girl ? (i % 2 ? "#a71a3c" : "#06489c") : "#112d51",
@@ -381,7 +426,13 @@ function body(i, girl, back, motion) {
   }
   for (const d of [-1, 1]) {
     const x = d * 7 + motion.lean,
-      tip = x * 0.52 + d * (14 + motion.bend * 0.72) * 0.48;
+      tip =
+        x * 0.52 +
+        d *
+          (14 +
+            motion.bend * 0.72 +
+            (motion.runX ?? 0) * (motion.stride ?? 0) * 6) *
+          0.48;
     line(
       [x + d * 5, -39 + motion.shift, tip + d * 5, -29 + motion.shift],
       accent,
@@ -413,7 +464,7 @@ function body(i, girl, back, motion) {
   c.save();
   if (motion.slump) {
     c.translate(0, -38);
-    c.rotate(motion.slump * 0.14);
+    c.rotate(motion.slump * 0.14 + (motion.nod ?? 0) * 0.1);
     c.scale(1, 1 - 0.08 * motion.slump);
     c.translate(0, 38);
   }
@@ -457,8 +508,10 @@ function player(x, y, i, me, back, motion, active, girl) {
     c.lineWidth = 3;
     c.stroke();
   }
-  if (motion === rest) c.drawImage(standing(i, girl, back), -32, -106, 64, 114);
-  else body(i, girl, back, motion);
+  if (motion === rest) c.drawImage(sprite(i, girl, back), -32, -106, 64, 114);
+  else if (motion.cycle != null) {
+    c.drawImage(sprite(i, girl, back, motion.cycle), -40, -106, 80, 114);
+  } else body(i, girl, back, motion);
   if (me && !active && motion.mix < 0.1) {
     c.fillStyle = "#075ad7";
     c.beginPath();
@@ -483,6 +536,7 @@ function projected(b, s) {
   ];
 }
 const rest = pose("idle", 0, 1, 1);
+const gaitStates = Array.from({ length: 4 }, () => ({}));
 function animation(m, f, s, ps) {
   const motions = Array(4).fill(rest);
   if (!f || m.phase !== "live") return { motions };
@@ -502,14 +556,16 @@ function animation(m, f, s, ps) {
     // Anchor to the pass, never to the running receiver. Keep the dig to the
     // side of the torso but limit its lateral offset over the sand.
     const anchor = [
-      X(point.x * s, y) + dx * size * (kind === "dig" ? 0.65 : 1),
+      X(point.x * s, y) +
+        dx * size * (f.total && incoming ? 0 : kind === "dig" ? 0.65 : 1),
       Y(y) + dy * size,
     ];
     ends.push(anchor);
     if (time < -0.43 || time > 0.43 || distance > 1.85) continue;
     const motion = pose(kind, time, right, right, strong);
     const weight =
-      smooth(1 - Math.abs(time) / 0.31) * smooth((1.6 - distance) / 0.48);
+      smooth(1 - Math.abs(time) / (incoming ? 0.31 : 0.085)) *
+      smooth((1.6 - distance) / 0.48);
     const py = p.y * s,
       k = scale(py) / 50;
     const shiftX = (anchor[0] - X(p.x * s, py)) / k - dx,
@@ -554,7 +610,16 @@ function animation(m, f, s, ps) {
   }
   const curve = arc(a, b, f.duration, lift, top);
   function screen(t) {
-    if (t <= f.duration) return curve(t);
+    if (t <= f.duration) {
+      const pos = curve(t);
+      if (f.total) {
+        const world = flightAt(f, t);
+        const offset = a[0] - X(f.from.x * s, f.from.y * s);
+        pos[0] =
+          X(world.x * s, world.y * s) + offset * (1 - smooth(t / f.duration));
+      }
+      return pos;
+    }
     // A missed ball continues down to its true point on the sand.
     const v = ((f.endZ ?? 1.95) - f.from.z) / f.duration - 4.905 * f.duration;
     const fall =
@@ -563,9 +628,12 @@ function animation(m, f, s, ps) {
     const q = Math.min(1, (t - f.duration) / fall);
     const ground = flightAt(f, f.duration + fall);
     const gy = ground.y * s;
+    const bWorld = f.total && flightAt(f, Math.min(t, f.total));
     const prev = curve(f.duration - 0.001);
     return [
-      descent(b[0], X(ground.x * s, gy), (b[0] - prev[0]) * fall * 1000, q),
+      f.total
+        ? X(bWorld.x * s, bWorld.y * s)
+        : descent(b[0], X(ground.x * s, gy), (b[0] - prev[0]) * fall * 1000, q),
       descent(b[1], Y(gy), (b[1] - prev[1]) * fall * 1000, q),
     ];
   }
@@ -624,42 +692,106 @@ function target(f, s, g, screen) {
   }
   c.restore();
 }
+// The rotating panels and stationary highlight are separate cached layers.
+function ballLayer(light) {
+  const layer = document.createElement("canvas");
+  layer.width = layer.height = 160;
+  const g = layer.getContext("2d");
+  g.translate(80, 80);
+  const disc = (r, color) => {
+    g.beginPath();
+    g.arc(0, 0, r, 0, 2 * Math.PI);
+    g.fillStyle = color;
+    g.fill();
+  };
+  if (light) {
+    const shade = g.createRadialGradient(-26, -32, 1, -13, -14, 85);
+    shade.addColorStop(0, "#ffffffd4");
+    shade.addColorStop(0.34, "#ffffff20");
+    shade.addColorStop(0.62, "#ffffff00");
+    shade.addColorStop(1, "#031c548f");
+    disc(65, shade);
+  } else {
+    disc(79, "#ffffff");
+    disc(73, "#102744");
+    disc(65, "#fffefa");
+    g.clip();
+    for (let i = 0; i < 3; i++) {
+      g.rotate((Math.PI * 2) / 3);
+      const panel = new Path2D(
+        "M0 0 Q-12 -45 2 -69 Q56 -64 68 -12 Q31 -26 0 0Z",
+      );
+      g.fillStyle = i === 1 ? "#0454ce" : "#ffbe00";
+      g.fill(panel);
+      g.strokeStyle = "#10315a";
+      g.lineWidth = 2.1;
+      g.stroke(panel);
+      g.strokeStyle = "#10315a99";
+      g.stroke(new Path2D("M0 0 Q16 -41 39 -57"));
+    }
+  }
+  return layer;
+}
+const panels = ballLayer(false),
+  sheen = ballLayer(true);
+function ballRadius(y) {
+  return Math.max(11, scale(y) * 0.205);
+}
 function ball(x, y, z, visual) {
-  const r = scale(y) * 0.175,
+  const r = ballRadius(y),
     [px, py] = visual ?? projected({ x, y, z }, 1);
-  oval(px, Y(y), r * 0.92, r * 0.36, "#71451766");
+  oval(px, Y(y), r * 0.85, r * 0.31, "#593b247a");
   c.save();
   c.translate(px, py);
   c.rotate(x + y);
-  oval(0, 0, r, r, "white");
-  c.clip();
-  for (let j = 0; j < 3; j++) {
-    c.rotate((2 * Math.PI) / 3);
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.quadraticCurveTo(r * 0.9, -r * 0.2, r, -r);
-    c.lineTo(r, r);
-    c.quadraticCurveTo(r * 0.4, 0, 0, 0);
-    c.fillStyle = j === 1 ? "#075cbe" : "#ffbd00";
-    c.fill();
-  }
+  c.drawImage(panels, -r, -r, 2 * r, 2 * r);
+  c.restore();
+  c.drawImage(sheen, px - r, py - r, 2 * r, 2 * r);
+}
+
+function outAlert(x, y) {
+  const small = w < 600 || h < 420;
+  const bw = small ? 76 : 106,
+    bh = small ? 30 : 40;
+  const px = Math.max(bw / 2 + 4, Math.min(w - bw / 2 - 4, x));
+  const py = Math.min(h - bh - 5, y + Math.max(23, unit * 0.5));
+  c.save();
+  c.globalAlpha = 1;
+  c.beginPath();
+  c.roundRect(px - bw / 2, py, bw, bh, 9);
+  c.fillStyle = "#bb092c";
+  c.fill();
+  c.strokeStyle = "white";
+  c.lineWidth = 2.5;
+  c.stroke();
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.font = "900 " + (small ? 19 : 26) + "px Arial";
+  c.fillStyle = "white";
+  c.fillText("! АУТ", px, py + bh * 0.53);
   c.restore();
 }
 function aimMarker(f, s, cursor, strong, selected, playerPos, motion) {
-  const aim = selected ?? attackTarget(f, cursor, strong);
+  const aim = attackLanding(
+    selected ?? attackTarget(f, cursor, strong),
+    strong,
+  );
   const x = X(aim.x * s, aim.y * s),
     y = Y(aim.y * s),
     r = Math.max(12, scale(aim.y * s) * 0.42);
   const startX = X(f.x * s, f.y * s),
     startY = Y(f.y * s);
-  const color = strong ? "#d84008" : "#005acc";
+  const out = outside(aim);
+  const color = out ? "#bd1039" : strong ? "#d84008" : "#005acc";
   c.save();
   const py = playerPos.y * s,
     k = scale(py) / 50;
   const headX = X(playerPos.x * s, py) + motion.lean * k,
     headY = Y(py) + (motion.shift - 78) * k;
   const separation = Math.hypot(x - headX, y - headY);
-  c.globalAlpha = 0.33 + 0.67 * smooth((separation - r - 12 * k) / (20 * k));
+  c.globalAlpha = out
+    ? 1
+    : 0.33 + 0.67 * smooth((separation - r - 12 * k) / (20 * k));
 
   c.setLineDash([6, 7]);
   line([startX, startY, x, y], "#ffffffbd", 4);
@@ -677,6 +809,72 @@ function aimMarker(f, s, cursor, strong, selected, playerPos, motion) {
   oval(x, y, r * 0.3, r * 0.2, color);
   for (const d of [-1, 1])
     line([x + d * r * 0.75, y, x + d * r * 1.35, y], color, 3);
+  if (out) outAlert(X(playerPos.x * s, py), Y(py));
+  c.restore();
+}
+
+// Draw the same interval that the server tests at the plane of the net.
+function blockBands(m, f, seat, players, s, selected, goal) {
+  if (!m?.blocks || m.phase !== "live" || f.serve || f.block) return;
+  const pass = m.touches === 2 || (m.touches === 1 && m.power[f.receiver]);
+  const shot = m.touches === 0 && f.net && f.t < f.net.time;
+  if (!pass && !shot) return;
+  const team = pass ? 1 - (f.receiver % 2) : Number(f.y < 0);
+  const ours = team === seat % 2;
+  const aiming = pass && f.receiver === seat;
+  const aim = aiming
+    ? (selected ??
+      f.lock ??
+      attackTarget(f, goal?.x ?? m.targets[seat].x, m.power[seat]))
+    : null;
+  const cross = shot
+    ? f.net.x
+    : aim
+      ? netX(f, attackLanding(aim, m.power[seat]))
+      : null;
+  const base = Y(0) - 2.43 * unit,
+    top = base - (blockTop - 2.43) * unit;
+  c.save();
+  let visible = false,
+    covered = false;
+  for (const i of [team, team + 2]) {
+    const p = players[i];
+    if (Math.abs(p.y) > blockDepth) continue;
+    const left = X(Math.max(-4, p.x * s - blockWidth), 0);
+    const right = X(Math.min(4, p.x * s + blockWidth), 0);
+    if (right <= left) continue;
+    visible = true;
+    const hit = cross !== null && Math.abs(cross - p.x) <= blockWidth;
+    covered ||= hit;
+    const color = ours ? (hit ? "#008950" : "#075acf") : "#cc2e17";
+    c.fillStyle = color;
+    c.globalAlpha = hit && ours ? 0.15 : 0.075;
+    c.fillRect(left, top, right - left, base - top);
+    c.globalAlpha = hit && ours ? 0.85 : 0.6;
+    const bar = [left, base, left, top, right, top, right, base];
+    line(bar, "#fff", 3.5);
+    line(bar, color, 2);
+    line([left, base, right, base], color, 2.5);
+  }
+  if (visible && cross !== null && Math.abs(cross) <= 4) {
+    c.globalAlpha = 0.94;
+    const x = X(cross * s, 0),
+      y = base - 6;
+    oval(x, y, 8, 8, "#fff");
+    oval(
+      x,
+      y,
+      6,
+      6,
+      ours
+        ? covered
+          ? "#00945b"
+          : "#ff9200"
+        : covered && m.power[seat]
+          ? "#c31b21"
+          : "#0960c8",
+    );
+  }
   c.restore();
 }
 export function draw(
@@ -726,6 +924,26 @@ export function draw(
   let { motions, screen, stop } = animation(m, f, s, players);
   const scene = m?.scene,
     t = (scene?.t ?? 0) + Math.min(0.025, elapsed);
+  const now = performance.now();
+  for (let i = 0; i < 4; i++) {
+    const state = gaitStates[i];
+    if (m?.phase !== "live" || scene) {
+      state.x = NaN;
+      continue;
+    }
+    const gait = strideAt(state, players[i], now, s);
+    if (gait < 0.025) continue;
+    if (motions[i] === rest)
+      motions[i] = gait > 0.85 ? running(state) : runPose(state, gait);
+    else {
+      const p = motions[i],
+        amount = gait * (1 - p.mix);
+      p.stride = Math.sin(state.phase) * amount;
+      p.lift = Math.cos(state.phase) * amount;
+      p.runX = state.dx;
+      p.runY = state.dy;
+    }
+  }
   let held = null;
   if (scene?.type === "point") {
     ({ players, motions } = celebration(scene, ps, s, t));
@@ -742,30 +960,7 @@ export function draw(
   }
   for (let near of [false, true]) {
     if (near) c.drawImage(net, 0, 0, w, h);
-    if (
-      near &&
-      m?.blocks &&
-      m.phase === "live" &&
-      !f.serve &&
-      !f.block &&
-      ((m.touches === 2 && f.receiver % 2 !== seat % 2) ||
-        (f.net && f.y * s > 0 && f.t < f.net.time))
-    ) {
-      const p = players[seat],
-        x = p.x * s,
-        base = Y(0) - 2.43 * unit;
-      if (Math.abs(p.y) <= 1.05) {
-        const segment = [X(x - 0.74, 0), base, X(x + 0.74, 0), base];
-        line(segment, "#0968c2", 9);
-        const covered = blocker(m, f) === seat;
-        line(segment, covered ? "#51ffab" : "white", 5);
-        if (f.net && f.t < f.net.time) {
-          const hitX = X(f.net.x * s, 0);
-          oval(hitX, base, 7, 7, "#103459");
-          oval(hitX, base, 5, 5, covered ? "#51ffab" : "#ff9c33");
-        }
-      }
-    }
+    if (near) blockBands(m, f, seat, players, s, selected, goal);
     if (near && g && !stop) target(f, s, g, screen);
     if (
       near &&
@@ -816,7 +1011,7 @@ export function draw(
       const t = f.t - j * 0.014;
       if (t < 0) continue;
       const pos = screen(t),
-        r = scale(b.y * s) * 0.19 * (1 - j / 12);
+        r = ballRadius(b.y * s) * (1 - j / 12);
       oval(...pos, r, r, "rgba(255,91,18," + (1 - j / 12) + ")");
     }
   }
@@ -847,11 +1042,16 @@ export function position(e, seat) {
   };
 }
 
-export function aimPosition(e, seat) {
+export function aimPosition(e, seat, current) {
   const rect = canvas.getBoundingClientRect();
   const v = (e.clientY - rect.top) / h;
-  if (v > 0.51) return null;
-  const y = Math.max(-8, Math.sqrt(Math.max(0, 324 + 1000 * (v - 0.51))) - 18);
+  if (v > 0.51) {
+    // Returning to our half rescues a stray aim without disturbing a good one.
+    return current && outside(current)
+      ? { type: "aim", ...attackLanding(current, false) }
+      : null;
+  }
+  const y = Math.max(-9, Math.sqrt(Math.max(0, 324 + 1000 * (v - 0.51))) - 18);
   const s = seat % 2 ? -1 : 1;
   return {
     type: "aim",

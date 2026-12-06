@@ -70,7 +70,7 @@ for (const seat of [0, 1]) {
       assert.equal(net.y, 0.35 * s);
       assert.equal(slideTarget(net, 0, 12, seat, false).y, 1.35 * s);
       assert.deepEqual(slideTarget({ x: 0, y: -4 * s }, 800, 400, seat, true), {
-        x: 3.94 * s,
+        x: 5 * s,
         y: -0.65 * s,
       });
     },

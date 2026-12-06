@@ -72,3 +72,35 @@ test("После промаха мяч опускается до песка бе
     assert.equal(y, 270);
   }
 });
+
+import { strideAt, runPose } from "../frontend/motion.mjs";
+test("Бег зависит от расстояния и не меняет координаты игрока", () => {
+  const states = [];
+  for (const fps of [20, 40, 60, 120]) {
+    const state = {};
+    for (let j = 0; j <= fps; j++) {
+      const pos = { x: (j * 5) / fps, y: 3 };
+      const gait = strideAt(state, pos, (1000 * j) / fps, 1);
+      assert.equal(pos.x, (j * 5) / fps);
+      if (j === fps) assert.ok(gait > 0.9);
+    }
+    states.push(state.phase);
+    const phase = state.phase;
+    assert.equal(strideAt(state, { x: 5, y: 3 }, 1160, 1), 0);
+    assert.equal(state.phase, phase);
+    assert.equal(strideAt(state, { x: -4, y: 6 }, 1200, 1), 0);
+  }
+  assert.ok(Math.max(...states) - Math.min(...states) < 1e-8);
+});
+test("При смене камеры шаг зеркален, ноги чередуются", () => {
+  for (const side of [1, -1]) {
+    const state = {};
+    strideAt(state, { x: 0, y: 0 }, 0, side);
+    strideAt(state, { x: 0.2, y: 0 }, 30, side);
+    const a = runPose(state, 1);
+    assert.equal(a.runX, side);
+    state.phase += Math.PI;
+    const b = runPose(state, 1);
+    assert.ok(a.lift * b.lift < 0 && a.stride * b.stride < 0);
+  }
+});

@@ -24,6 +24,10 @@ export function profile(m, i) {
   const soloMate = !m.bots[i ^ 2] && m.bots[1 - (i % 2)] && m.bots[3 - (i % 2)];
   return profiles[soloMate ? 0 : m.level];
 }
+// A solo partner retains the usual pace, but uses the room's shot accuracy.
+export function attackMiss(m) {
+  return profiles[m.level].miss;
+}
 export function attack(m, i, skill) {
   const side = i % 2 ? 1 : -1,
     opponents = [m.players[1 - (i % 2)], m.players[3 - (i % 2)]];

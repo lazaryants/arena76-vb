@@ -195,7 +195,7 @@ test("Раннее нажатие переживает приём и перед�
   advance(m, 2.64);
   assert.equal(m.last, 1);
   assert.ok(m.flight.strong);
-  assert.equal(m.flight.duration, 1);
+  assert.equal(m.flight.total, 0.94);
   assert.equal(m.power.length, 0);
   assert.ok(m.flight.defense.reaction > 0);
   assert.ok(m.events.includes("spike"));
@@ -210,7 +210,7 @@ test("Клик после касания компенсирует сетевую
   advance(m, 2.64);
   assert.equal(m.touches, 0);
   assert.equal(m.last, 1);
-  assert.equal(m.flight.duration, 1.52);
+  assert.equal(m.flight.total, 1.76);
   input(m, 1, { type: "power" });
   assert.ok(m.flight.strong);
   const f = m.flight;
@@ -229,7 +229,7 @@ test("Детский режим и удар вторым касанием", (t) 
   input(m, 3, { type: "power" });
   advance(m, 1.3);
   assert.ok(m.flight.strong);
-  assert.equal(m.flight.duration, 1.2);
+  assert.equal(m.flight.total, 1.32);
   assert.equal(m.flight.defense, undefined);
   m.phase = "over";
   input(m, 0, { type: "ready" });
@@ -280,10 +280,13 @@ for (const s of [1, -1])
           const target = attackTarget(f, x, strong);
           step(m, 1 / 120);
           assert.equal(m.last, i);
-          assert.equal(m.flight.x, target.x);
-          assert.equal(m.flight.y, target.y);
+          const end = flightAt(m.flight, m.flight.total);
+          assert.ok(
+            Math.abs(end.x - target.x) < 1e-8 &&
+              Math.abs(end.y - target.y) < 1e-8,
+          );
           assert.equal(Math.sign(target.x * s - 1), Math.sign(dx));
-          assert.ok(Math.abs(m.flight.from.z - 1.95) < 0.001);
+          assert.ok(Math.abs(m.flight.from.z - (strong ? 2.48 : 1.95)) < 0.001);
           advance(m, 0.48);
           assert.equal(m.phase, "live");
           assert.ok(m.ball.y * s < 0);
@@ -337,7 +340,8 @@ for (const i of [0, 1])
               Math.abs(end.z) < 1e-6,
           );
           const crossing = (shot.total * shot.from.y) / (shot.from.y - end.y);
-          assert.ok(flightAt(shot, crossing).z > 2.43);
+          const height = flightAt(shot, crossing).z;
+          assert.ok(strong ? height > 2.43 && height <= 3.16 : height > 3.16);
           input(m, i, { type: "move", x: -3, y: 7 });
           step(m, 1 / 120);
           assert.notDeepEqual(m.players[i], fixed);
@@ -354,4 +358,109 @@ test("Свободный прицел не перехватывает подач
   advance(m, 0.5);
   assert.equal(m.touches, 1);
   assert.equal(m.flight.lock, undefined);
+});
+test("Случайная расстановка и обмен флангами через 7/5 очков сохраняют порядок подачи", (t) => {
+  const rand = t.mock.method(Math, "random", () => 0.1);
+  const m = newMatch();
+  assert.equal(m.players[0].x, 2);
+  rand.mock.mockImplementation(() => 0.9);
+  for (let i = 0; i < 6; i++) point(m, 0, "");
+  assert.equal(m.players[0].x, 2);
+  point(m, 0, "");
+  assert.equal(m.server, 0);
+  assert.deepEqual(
+    m.players.map((p) => p.x),
+    [-2, -2, 2, 2],
+  );
+  m.score = [20, 1];
+  point(m, 0, "");
+  assert.equal(m.players[0].x, -2);
+  m.score = [0, 20];
+  point(m, 1, "");
+  for (let i = 0; i < 5; i++) point(m, 0, "");
+  assert.equal(m.players[0].x, 2);
+  assert.equal(m.players[2].x, -2);
+});
+for (const s of [-1, 1])
+  for (const strong of [false, true]) {
+    test(
+      "Атака в линию и за линию с реальным начислением очка, камера " +
+        s +
+        " сила " +
+        strong,
+      () => {
+        for (const [x, y, out] of [
+          [4, 5, false],
+          [4.2, 5, true],
+          [-4.5, 7, true],
+          [1, 8, false],
+          [1, 8.3, true],
+        ]) {
+          const m = newMatch(false, 1, true),
+            i = s === 1 ? 0 : 1;
+          m.bots.fill(false);
+          m.phase = "live";
+          m.touches = 2;
+          m.last = i ^ 2;
+          const f = (m.flight = {
+            from: { x: 1, y: 2.5 * s, z: 1.95 },
+            x: 2 * s,
+            y: 1.4 * s,
+            duration: 1.32,
+            t: 1.31,
+            receiver: i,
+          });
+          m.players[i] = { x: f.x, y: f.y };
+          // Keep both defenders out of reception range regardless of the
+          // random opening formation. This test follows the shot to the sand.
+          for (const j of [1 - i, 3 - i]) m.players[j] = { x: 0, y: -2 * s };
+          m.targets = structuredClone(m.players);
+          m.ball = flightAt(f, f.t);
+          input(m, i, { type: "free", enabled: true });
+          step(m, 1 / 120);
+          input(m, i, { type: "aim", x, y: -s * y });
+          if (strong) input(m, i, { type: "power" });
+          step(m, 1 / 120);
+          assert.equal(!!m.flight.net, strong);
+          assert.equal(guide(m, 1 - i).out, out && strong);
+          advance(m, 3);
+          assert.equal(m.score[out && strong ? 1 - i : i], 1);
+          const expectedX =
+            !strong && Math.abs(x) > 4 ? Math.sign(x) * 3.65 : x;
+          const expectedY = !strong && y > 8 ? 7.6 : y;
+          assert.ok(
+            Math.abs(m.scene.ball.x - expectedX) < 1e-7 &&
+              Math.abs(m.scene.ball.y + s * expectedY) < 1e-7,
+          );
+        }
+      },
+    );
+  }
+
+test("После предупреждения об ауте можно поправить заряженный удар до касания", () => {
+  const m = newMatch(false, 1, true);
+  m.phase = "live";
+  m.touches = 2;
+  m.last = 2;
+  m.players[0] = { x: 1, y: 1.4 };
+  m.targets = structuredClone(m.players);
+  const f = (m.flight = {
+    from: { x: -2, y: 2.5, z: 1.95 },
+    x: 1,
+    y: 1.4,
+    duration: 1.4,
+    t: 1.1,
+    receiver: 0,
+  });
+  m.ball = flightAt(f, f.t);
+  input(m, 0, { type: "free", enabled: true });
+  step(m, 1 / 120);
+  input(m, 0, { type: "power" });
+  input(m, 0, { type: "aim", x: -5, y: -9 });
+  assert.deepEqual(f.lock, { x: -5, y: -9 });
+  advance(m, 0.25);
+  input(m, 0, { type: "aim", x: 2.8, y: -5 });
+  advance(m, 0.06);
+  assert.ok(m.flight.strong);
+  assert.deepEqual(m.flight.contact.landing, { x: 2.8, y: -5 });
 });

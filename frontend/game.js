@@ -7,11 +7,14 @@ import {
 } from "./joystick.mjs";
 import { kit } from "./kit.mjs";
 import {
+  assistAim,
   landing,
   guide,
   destination,
   move,
   speed,
+  outside,
+  blockDepth,
   blocker,
 } from "./physics.mjs";
 import { aimPosition, draw, position } from "./court.js";
@@ -267,6 +270,7 @@ $("#looksBtn").onclick = () => {
 const trace = $("#trace");
 const free = $("#free");
 let locked = false,
+  rawAim = null,
   selected = null;
 free.onchange = () => {
   send({ type: "free", enabled: free.checked });
@@ -278,7 +282,23 @@ let pending,
   frame = 0,
   previous = 0;
 let showDestination = false;
+function updateAimHint() {
+  if (!locked || !m?.flight?.lock) return;
+  const risk = outside(selected ?? m.flight.lock);
+  const text = m.power[seat]
+    ? risk
+      ? "Аут · Сместите прицел внутрь"
+      : "Цельтесь · Удар заряжен"
+    : risk
+      ? "Навес в поле · Для силы цельтесь ближе"
+      : (m.blocks ? "Навес над блоком" : "Цельтесь") +
+        " · " +
+        (pad.offsetHeight ? "Сильный удар" : "ЛКМ для силы");
+  const hint = $("#hint");
+  if (hint.textContent !== text) hint.textContent = text;
+}
 function paint() {
+  updateAimHint();
   draw(
     m,
     seat,
@@ -298,14 +318,33 @@ function flush() {
   send(pending);
   pending = null;
 }
+function setAim(aim) {
+  const wasOutside = outside(selected ?? m.flight.lock);
+  rawAim = landing(aim.x, aim.y, seat);
+  selected = assistAim(rawAim, m, seat);
+  pending = { type: "aim", ...selected };
+  // Send a last-moment correction without waiting for the next frame.
+  if (wasOutside && !outside(selected)) flush();
+}
+// A return movement can arrive before the snapshot that releases the aim.
+// Retain only a recent motion back over our half, never a click or stale aim.
+let recovery = null;
 function pointAt(e) {
   showDestination = false;
   if (!m || m.bots[seat]) return;
   if (locked) {
-    const aim = aimPosition(e, seat);
+    const aim = aimPosition(e, seat, selected ?? m.flight.lock);
+    if (e.type === "pointermove" && e.pointerType === "mouse") {
+      const rect = canvas.getBoundingClientRect();
+      const own = (e.clientY - rect.top) / rect.height > 0.51;
+      const now = performance.now();
+      const remaining =
+        m.flight.duration - m.flight.t - (now - snapshotTime) / 1000;
+      recovery =
+        own && remaining < 0.16 ? { at: now, move: position(e, seat) } : null;
+    }
     if (!aim) return;
-    pending = aim;
-    selected = landing(aim.x, aim.y, seat);
+    setAim(aim);
   } else {
     pending = position(e, seat);
     if (m.phase === "live") goal = destination(pending, seat);
@@ -368,8 +407,7 @@ function slide(e, r) {
   }
   if (!local || m.phase !== "live") return;
   if (locked) {
-    selected = slideTarget(selected ?? m.flight.lock, dx, dy, seat, true);
-    pending = { type: "aim", ...selected };
+    setAim(slideTarget(rawAim ?? m.flight.lock, dx, dy, seat, true));
   } else {
     goal = slideTarget(goal ?? local, dx, dy, seat, false);
     showDestination = true;
@@ -459,9 +497,8 @@ function drive(dt) {
   if (!dx && !dy) return;
   const side = seat % 2 ? -1 : 1;
   if (locked) {
-    const a = selected ?? m.flight.lock;
-    selected = landing(a.x + side * dx * 8, a.y + side * dy * 8, seat);
-    pending = { type: "aim", ...selected };
+    const a = rawAim ?? m.flight.lock;
+    setAim(landing(a.x + side * dx * 8, a.y + side * dy * 8, seat));
   } else {
     goal = destination(
       {
@@ -524,12 +561,22 @@ function sync() {
     locked = active;
     $("#padMode").textContent = locked ? "Прицел" : "Бег";
     pending = null;
-    selected = null;
+    rawAim = selected = null;
     canvas.style.cursor = locked ? "crosshair" : "";
     if (locked) {
       local = { ...m.players[seat] };
       goal = m.targets[seat];
+    } else if (
+      recovery &&
+      m.phase === "live" &&
+      !m.bots[seat] &&
+      performance.now() - recovery.at < 300 &&
+      (m.last === seat || m.flight.block)
+    ) {
+      goal = destination(recovery.move, seat);
+      send(recovery.move);
     }
+    recovery = null;
   }
 
   if (m.phase !== "live" || m.bots[seat]) {
@@ -634,10 +681,6 @@ function render() {
   )
     hint.textContent =
       (m.power[seat] ? "Удар заряжен" : "Атака") + " · Мышь ← → для прицела";
-  if (g?.mine && m.flight.lock)
-    hint.textContent = m.power[seat]
-      ? "Цельтесь · Удар заряжен"
-      : "Цельтесь · ЛКМ для силы";
   if (m.scene?.type === "toss")
     hint.textContent =
       "Подаёт пара " + team(m.server) + " · №" + (m.server < 2 ? 1 : 2);
@@ -649,7 +692,7 @@ function render() {
       !f.block &&
       f.y * (seat % 2 ? -1 : 1) > 0 &&
       m.touches === 0 &&
-      Math.abs(m.players[seat].y) <= 1.05 &&
+      Math.abs(m.players[seat].y) <= blockDepth &&
       m.ball.y * f.y < 0
     )
       hint.textContent = f.net
@@ -663,10 +706,16 @@ function render() {
       hint.textContent =
         m.touches === 1
           ? "Касание блока · Осталось 2 удара"
-          : "Блок! · Мяч вернулся";
+          : g?.mine
+            ? g.inside
+              ? "Блок · На месте"
+              : "После блока · Ваш мяч!"
+            : g
+              ? "После блока · Мяч напарника"
+              : "Блок! · Мяч вернулся";
     else if (m.touches === 2 && f.receiver % 2 !== seat % 2)
       hint.textContent =
-        Math.abs(m.players[seat].y) <= 1.05
+        Math.abs(m.players[seat].y) <= blockDepth
           ? "Блок · Закройте направление"
           : "Атака соперника · К сетке для блока";
   }
@@ -716,6 +765,7 @@ function render() {
         : "Можно занять место робота до первой подачи.");
   }
   sync();
+  updateAimHint();
 }
 const level = $("#level"),
   blocks = $("#blocks");
@@ -787,6 +837,7 @@ function connect(room) {
         m.flight?.receiver,
         m.flight?.strong,
         !!m.flight?.lock,
+        m.flight?.lock && outside(m.flight.lock),
         m.power[seat],
         m.easy,
         m.level,
@@ -794,7 +845,7 @@ function connect(room) {
         !!m.flight?.block,
         m.blocks && m.flight && blocker(m, m.flight),
         m.blocks && m.flight && m.ball.y * m.flight.y < 0,
-        m.blocks && Math.abs(m.players[seat].y) <= 1.05,
+        m.blocks && Math.abs(m.players[seat].y) <= blockDepth,
         m.touches,
         guide(m, seat),
       ]);
