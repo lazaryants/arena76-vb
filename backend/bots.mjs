@@ -1,5 +1,3 @@
-// The original game remains the baseline. In solo play only the opposing
-// pair gets the difficulty boost, leaving the player's partner familiar.
 const profiles = [
   { speed: 4.25, delay: 1, spread: 1, spike: 0, miss: 0.125, options: 1 },
   {
@@ -19,15 +17,24 @@ const profiles = [
     options: 6,
   },
 ];
+const kids = {
+  speed: 3.55, delay: 1.24, spread: 1.25, spike: 0, miss: 0.18, options: 1,
+};
+// A human's partner is reliable in defence but leaves the main attacking
+// role to the player. Even a perfect read still requires running to the ball.
+const partners = [
+  { speed: 5.05, delay: 0.77, spike: 0, options: 1 },
+  { speed: 5.45, delay: 0.66, spike: 0.08, options: 1 },
+  { speed: 5.85, delay: 0.58, spike: 0.22, options: 2 },
+  { speed: 6.15, delay: 0.52, spike: 0.32, options: 3 },
+].map((p) => ({ ...p, partner: true, spread: 0, miss: 0 }));
+
 export function profile(m, i) {
-  if (!m.level || m.easy) return profiles[0];
-  const soloMate = !m.bots[i ^ 2] && m.bots[1 - (i % 2)] && m.bots[3 - (i % 2)];
-  return profiles[soloMate ? 0 : m.level];
+  if (m.bots[i] && !m.bots[i ^ 2])
+    return partners[m.easy ? 0 : m.level + 1];
+  return m.easy ? kids : profiles[m.level];
 }
-// A solo partner retains the usual pace, but uses the room's shot accuracy.
-export function attackMiss(m) {
-  return profiles[m.level].miss;
-}
+
 export function attack(m, i, skill) {
   const side = i % 2 ? 1 : -1,
     opponents = [m.players[1 - (i % 2)], m.players[3 - (i % 2)]];

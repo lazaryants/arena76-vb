@@ -1,4 +1,4 @@
-import { profile, attack, attackMiss } from "./bots.mjs";
+import { profile, attack } from "./bots.mjs";
 import { clapAt, returnAt, finishAt, serveAt } from "../frontend/interlude.mjs";
 import {
   move,
@@ -282,15 +282,22 @@ function launch(m, i, f) {
       }
     }
   }
-  if (!m.easy && m.bots[receiver] && f.y * s < 0) {
+  if (m.bots[receiver] && f.y * s < 0) {
     const skill = profile(m, receiver);
     const reaction = f.strong
       ? 0.49 + Math.random() * 0.34
       : 0.12 + Math.random() * 0.26;
-    const error = (f.strong ? 2.35 : 1.55) * Math.random() ** 2 * skill.spread;
+    // Let children start a rally before exposing gaps in the defence.
+    const radius = f.strong ? 2.35 : m.easy && f.serve ? 0.65 : 1.55;
+    const error = radius * Math.random() ** 2 * skill.spread;
     const angle = Math.random() * Math.PI * 2;
+    // A spike into open sand forces a turn and a longer first step.
+    // No random miss for a ball sent straight at the partner.
+    const turn = skill.partner && f.strong
+      ? clamp((dist(m.players[receiver], f) - 1.5) * 0.145, 0, 0.29)
+      : 0;
     m.flight.defense = {
-      reaction: reaction * skill.delay,
+      reaction: skill.partner && !f.strong ? 0.08 : reaction * skill.delay + turn,
       x: f.x + error * Math.cos(angle),
       y: f.y + error * Math.sin(angle),
     };
@@ -342,7 +349,7 @@ function hit(m, i, serve = false) {
   if (!serve && m.touches === 2 && m.bots[i]) {
     const strong = skill.spike > 0 && Math.random() < skill.spike;
     const target = attack(m, i, skill);
-    if (!m.easy && Math.random() < attackMiss(m))
+    if (skill.miss && Math.random() < skill.miss)
       target.x = Math.sign(target.x || 1) * 4.45;
     return placed(m, i, { ...contact, landing: target }, strong);
   }
@@ -351,7 +358,7 @@ function hit(m, i, serve = false) {
   if (serve) {
     x = m.bots[i] ? (Math.random() - 0.5) * 8.6 : m.aim[i] * 0.94;
     y = -s * (2 + Math.random() * 5.7);
-    if (m.bots[i] && skill.spike) x *= 0.91;
+    if (m.bots[i] && (skill.partner || skill.spike || m.easy)) x *= 0.91;
     duration = 1.72;
     m.touches = 0;
     m.power = [];

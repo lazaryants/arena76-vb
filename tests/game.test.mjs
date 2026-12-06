@@ -230,12 +230,12 @@ test("Детский режим и удар вторым касанием", (t) 
   advance(m, 1.3);
   assert.ok(m.flight.strong);
   assert.equal(m.flight.total, 1.32);
-  assert.equal(m.flight.defense, undefined);
+  assert.ok(m.flight.defense.reaction > 0);
   m.phase = "over";
   input(m, 0, { type: "ready" });
   assert.equal(m.easy, true);
 });
-test("Робот не знает точку приёма мгновенно, в детском режиме бежит сразу", (t) => {
+test("Даже в детском режиме сопернику нужно время на реакцию", (t) => {
   t.mock.method(Math, "random", () => 0.5);
   for (const easy of [true, false]) {
     const m = newMatch(easy);
@@ -244,11 +244,10 @@ test("Робот не знает точку приёма мгновенно, в 
     const r = m.flight.receiver;
     const before = { ...m.players[r] };
     advance(m, 0.1);
-    if (easy) assert.notDeepEqual(m.players[r], before);
-    else {
-      assert.deepEqual(m.players[r], before);
-      assert.notEqual(m.flight.defense.x, m.flight.x);
-    }
+    assert.deepEqual(m.players[r], before);
+    assert.notEqual(m.flight.defense.x, m.flight.x);
+    advance(m, 0.3);
+    assert.notDeepEqual(m.players[r], before);
   }
 });
 import { attackTarget } from "../frontend/physics.mjs";
