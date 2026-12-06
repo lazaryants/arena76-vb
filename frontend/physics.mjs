@@ -142,3 +142,10 @@ export function assistAim(raw, match, seat) {
   }
   return target;
 }
+
+export function attacking(m, f) {
+  return (
+    m.touches === 2 ||
+    (m.touches === 1 && !!(m.power[f.receiver] || f.lock || f.quick))
+  );
+}

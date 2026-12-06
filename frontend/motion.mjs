@@ -1,3 +1,4 @@
+import { attacking } from "./physics.mjs";
 // Animation time is relative to contact. Negative values are preparation.
 export function smooth(u) {
   u = Math.min(1, Math.max(0, u));
@@ -6,8 +7,7 @@ export function smooth(u) {
 export function stroke(m, f, incoming) {
   if (!incoming && f.serve) return "serve";
   const n = m.touches;
-  if (incoming)
-    return n === 0 ? "dig" : n === 1 && !m.power[f.receiver] ? "set" : "attack";
+  if (incoming) return n === 0 ? "dig" : attacking(m, f) ? "attack" : "set";
   return n === 1 ? "dig" : n === 2 ? "set" : "attack";
 }
 // Shoulder, wrist and leg timing are visual only. At t=0 the palm stays

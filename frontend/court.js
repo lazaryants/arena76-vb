@@ -16,6 +16,7 @@ import {
   attackLanding,
   blockTop,
   blockDepth,
+  attacking,
   blockWidth,
   netX,
   blocker,
@@ -875,7 +876,7 @@ function aimMarker(f, s, cursor, strong, selected, playerPos, motion) {
 // Draw the same interval that the server tests at the plane of the net.
 function blockBands(m, f, seat, players, s, selected, goal) {
   if (!m?.blocks || m.phase !== "live" || f.serve || f.block) return;
-  const pass = m.touches === 2 || (m.touches === 1 && m.power[f.receiver]);
+  const pass = attacking(m, f);
   const shot = m.touches === 0 && f.net && f.t < f.net.time;
   if (!pass && !shot) return;
   const team = pass ? 1 - (f.receiver % 2) : Number(f.y < 0);
@@ -1053,7 +1054,7 @@ export function draw(
           );
       });
   }
-  if (g?.mine && (m.touches === 2 || (m.touches === 1 && m.power[seat])))
+  if (g?.mine && attacking(m, m.flight))
     aimMarker(
       f,
       s,

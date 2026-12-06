@@ -1,4 +1,4 @@
-import { profile, attack } from "./bots.mjs";
+import { profile, attack, quickAttack } from "./bots.mjs";
 import { clapAt, returnAt, finishAt, serveAt } from "../frontend/interlude.mjs";
 import {
   move,
@@ -6,6 +6,7 @@ import {
   outside,
   blockTop,
   blockDepth,
+  attacking,
   blocker,
   landing,
   attackTarget,
@@ -60,6 +61,7 @@ function reset(m) {
   m.last = null;
 }
 export function changeSeat(m, i, bot) {
+  if (m.flight?.receiver === i) delete m.flight.quick;
   m.bots[i] = bot;
   m.free[i] = false;
   if (m.flight?.receiver === i) delete m.flight.lock;
@@ -115,6 +117,17 @@ export function input(m, i, msg) {
     m.aim[i] = clamp(msg.x, -4, 4);
     if (m.phase === "live") m.targets[i] = destination(msg, i);
   }
+  if (
+    msg.type === "lob" &&
+    m.phase === "live" &&
+    m.blocks &&
+    f?.receiver === i &&
+    f.lock &&
+    m.power[i] &&
+    !f.block &&
+    m.touches > 0
+  )
+    m.power[i] = false;
   if (msg.type === "power" && m.phase === "live") arm(m, i);
 }
 export function point(m, team, reason) {
@@ -177,8 +190,11 @@ function arm(m, i) {
   if (
     f.y * sign(i) > 0 &&
     (f.receiver === i || (m.touches === 1 && m.last === i))
-  )
+  ) {
     m.power[i] = true;
+    if (m.touches === 1 && m.last === i) delete f.quick;
+    if (m.touches === 1 && f.receiver === i) prepareBlock(m, f);
+  }
 }
 // Choose the parabola by its landing point, then solve for the descending
 // contact so the defence still gets the usual marker and reach check.
@@ -252,35 +268,13 @@ function launch(m, i, f) {
       ? { x: lastFlight.x, y: lastFlight.y }
       : f.from;
   m.flight = { ...f, t: 0, receiver, visualOrigin };
+  if (m.touches === 1 && !f.block && f.y * s > 0) {
+    const quick = quickAttack(m, receiver, f);
+    if (quick) m.flight.quick = quick;
+  }
   if (m.blocks) {
     m.flight.net = crossing(f);
-    if (m.touches === 2 && f.y * s > 0) {
-      const defenders = [1 - (i % 2), 3 - (i % 2)];
-      const front = defenders.sort(
-        (a, b) =>
-          dist(m.players[a], { x: f.x, y: 0 }) -
-          dist(m.players[b], { x: f.x, y: 0 }),
-      )[0];
-      if (m.bots[front]) {
-        const skill = profile(m, front);
-        const attempt = m.easy
-          ? 0.18
-          : skill.spike === 0
-            ? 0.38
-            : skill.spike < 0.7
-              ? 0.57
-              : 0.72;
-        if (Math.random() < attempt) {
-          m.flight.front = front;
-          // Pick line or diagonal before the opponent aims. No tracking in midair.
-          m.flight.cover = clamp(
-            f.x * 0.79 + (Math.random() - 0.5) * 2.1,
-            -3.7,
-            3.7,
-          );
-        }
-      }
-    }
+    if (m.touches === 2 && f.y * s > 0) prepareBlock(m, m.flight);
   }
   if (m.bots[receiver] && f.y * s < 0) {
     const skill = profile(m, receiver);
@@ -293,15 +287,41 @@ function launch(m, i, f) {
     const angle = Math.random() * Math.PI * 2;
     // A spike into open sand forces a turn and a longer first step.
     // No random miss for a ball sent straight at the partner.
-    const turn = skill.partner && f.strong
-      ? clamp((dist(m.players[receiver], f) - 1.5) * 0.145, 0, 0.29)
-      : 0;
+    const turn =
+      skill.partner && f.strong
+        ? clamp((dist(m.players[receiver], f) - 1.5) * 0.145, 0, 0.29)
+        : 0;
     m.flight.defense = {
-      reaction: skill.partner && !f.strong ? 0.08 : reaction * skill.delay + turn,
+      reaction:
+        skill.partner && !f.strong ? 0.08 : reaction * skill.delay + turn,
       x: f.x + error * Math.cos(angle),
       y: f.y + error * Math.sin(angle),
     };
   }
+}
+// Commit once per pass, without tracking the attacker's cursor. A player
+// may still block any low crossing by moving to the net manually.
+function prepareBlock(m, f) {
+  if (
+    !m.blocks ||
+    f.serve ||
+    f.block ||
+    f.front !== undefined ||
+    Math.abs(f.y) > 2.6
+  )
+    return;
+  f.front = -1;
+  const j = 1 - (f.receiver % 2);
+  const front = [j, j + 2].sort(
+    (a, b) =>
+      dist(m.players[a], { x: f.x, y: 0 }) -
+      dist(m.players[b], { x: f.x, y: 0 }),
+  )[0];
+  if (!m.bots[front]) return;
+  const attempt = m.easy ? 0.18 : [0.4, 0.62, 0.76][m.level];
+  if (Math.random() >= attempt) return;
+  f.front = front;
+  f.cover = clamp(f.x * 0.79 + (Math.random() - 0.5) * 2.1, -3.7, 3.7);
 }
 function block(m, i, f) {
   const s = sign(i),
@@ -336,9 +356,10 @@ function hit(m, i, serve = false) {
   const attackable = !serve && m.touches >= 1;
   const contact = attackable ? { x: m.flight.x, y: m.flight.y } : undefined;
   const skill = profile(m, i);
-  if (attackable && !m.bots[i] && (m.touches === 2 || m.power[i])) {
+  const locked = attackable && m.flight.receiver === i && m.flight.lock;
+  if (attackable && !m.bots[i] && (m.touches === 2 || m.power[i] || locked)) {
     const strong = !!m.power[i];
-    const locked = m.flight.receiver === i && m.flight.lock;
+
     contact.landing = attackLanding(
       locked || attackTarget(contact, m.targets[i].x, strong),
       strong,
@@ -346,9 +367,11 @@ function hit(m, i, serve = false) {
     if (locked && outside(locked) && !strong) contact.powerTarget = locked;
     return placed(m, i, contact, strong);
   }
-  if (!serve && m.touches === 2 && m.bots[i]) {
+  const quick =
+    attackable && m.touches === 1 && m.flight.receiver === i && m.flight.quick;
+  if (!serve && (m.touches === 2 || quick) && m.bots[i]) {
     const strong = skill.spike > 0 && Math.random() < skill.spike;
-    const target = attack(m, i, skill);
+    const target = quick || attack(m, i, skill);
     if (skill.miss && Math.random() < skill.miss)
       target.x = Math.sign(target.x || 1) * 4.45;
     return placed(m, i, { ...contact, landing: target }, strong);
@@ -413,13 +436,15 @@ export function step(m, dt) {
   }
   const f = m.flight,
     b = m.ball;
+  if (f.quick && f.t >= 0.5 && f.front === undefined && m.blocks)
+    prepareBlock(m, f);
   m.players.forEach((p, i) => {
     const s = sign(i);
     let target = m.targets[i];
     if (m.bots[i]) {
       if (
         m.blocks &&
-        m.touches === 2 &&
+        attacking(m, f) &&
         f.y * s < 0 &&
         !m.bots[i ^ 2] &&
         Math.abs(m.players[i ^ 2].y) <= blockDepth

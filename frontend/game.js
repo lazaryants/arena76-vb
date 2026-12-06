@@ -15,6 +15,7 @@ import {
   speed,
   outside,
   blockDepth,
+  attacking,
   blocker,
 } from "./physics.mjs";
 import { aimPosition, draw, position } from "./court.js";
@@ -288,7 +289,9 @@ function updateAimHint() {
   const text = m.power[seat]
     ? risk
       ? "Аут · Сместите прицел внутрь"
-      : "Цельтесь · Удар заряжен"
+      : m.blocks
+        ? "Удар заряжен · Ещё раз — навес"
+        : "Цельтесь · Удар заряжен"
     : risk
       ? "Навес в поле · Для силы цельтесь ближе"
       : (m.blocks ? "Навес над блоком" : "Цельтесь") +
@@ -389,7 +392,7 @@ let serveGoal = null;
 function padPower() {
   if (smash.disabled || !m || m.phase !== "live" || m.bots[seat]) return;
   flush();
-  send({ type: "power" });
+  send({ type: locked && m.blocks && m.power[seat] ? "lob" : "power" });
 }
 function slide(e, r) {
   const x = e.clientX - r.left;
@@ -542,7 +545,7 @@ canvas.onpointerdown = (e) => {
     pointAt(e);
     flush();
     if (e.pointerType !== "touch" || e.timeStamp - lastTap < 350)
-      send({ type: "power" });
+      send({ type: locked && m.blocks && m.power[seat] ? "lob" : "power" });
     if (e.pointerType === "touch") lastTap = e.timeStamp;
   }
 };
@@ -638,12 +641,20 @@ function render() {
   hint.hidden = false;
   hint.classList.toggle("live", m.phase === "live");
   const g = guide(m, seat);
+  const action =
+    m.phase === "live" && attacking(m, m.flight)
+      ? m.touches === 1
+        ? "Атака со второго"
+        : "Атака"
+      : m.touches === 0
+        ? "Приём"
+        : "Передача";
   hint.textContent = g?.out
     ? "Мяч за линией"
     : g?.mine
       ? (g.inside ? "На месте · Ждите мяч" : "Ваш мяч · Кольцо на крестик") +
         " · " +
-        ["Приём", "Передача", "Атака"][m.touches]
+        action
       : m.phase === "live"
         ? m.bots[seat]
           ? "Войдёте после розыгрыша"
@@ -654,7 +665,7 @@ function render() {
                 " · №" +
                 (m.flight.receiver < 2 ? 1 : 2)) +
             " · " +
-            ["Приём", "Передача", "Атака"][m.touches]
+            action
         : m.note ||
           "Подаёт пара " + team(m.server) + " · №" + (m.server < 2 ? 1 : 2);
   const strong = m.phase === "live" && m.flight.strong;
@@ -674,11 +685,7 @@ function render() {
   else if (g?.mine && m.touches > 0)
     hint.textContent =
       (g.inside ? "На месте" : "Кольцо на крестик") + " · ЛКМ — удар";
-  if (
-    g?.mine &&
-    g.inside &&
-    (m.touches === 2 || (m.touches === 1 && m.power[seat]))
-  )
+  if (g?.mine && g.inside && attacking(m, m.flight))
     hint.textContent =
       (m.power[seat] ? "Удар заряжен" : "Атака") + " · Мышь ← → для прицела";
   if (m.scene?.type === "toss")
@@ -719,7 +726,7 @@ function render() {
             : g
               ? "После блока · Мяч напарника"
               : "Блок! · Мяч вернулся";
-    else if (m.touches === 2 && f.receiver % 2 !== seat % 2)
+    else if (attacking(m, f) && f.receiver % 2 !== seat % 2)
       hint.textContent =
         Math.abs(m.players[seat].y) <= blockDepth
           ? "Блок · Закройте направление"
@@ -849,6 +856,8 @@ function connect(room) {
         m.level,
         m.blocks,
         !!m.flight?.block,
+        !!m.flight?.quick,
+        !!m.power[m.flight?.receiver],
         m.blocks && m.flight && blocker(m, m.flight),
         m.blocks && m.flight && m.ball.y * m.flight.y < 0,
         m.blocks && Math.abs(m.players[seat].y) <= blockDepth,
