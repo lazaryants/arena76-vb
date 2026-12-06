@@ -3,11 +3,17 @@ import assert from "node:assert/strict";
 import { newMatch, changeSeat, input, step } from "../backend/match.mjs";
 import { profile } from "../backend/bots.mjs";
 import { crossing, flightAt, blocker } from "../frontend/physics.mjs";
-test("Повышение сложности в одиночной игре усиливает только соперников", () => {
+test("Напарник усиливается вместе с соперниками, в сетевой дуэли условия равны", () => {
   const a = newMatch(),
     b = newMatch(false, 1),
     c = newMatch(false, 2, true);
-  assert.equal(profile(a, 2), profile(c, 2));
+  assert.ok(profile(a, 2).speed < profile(c, 2).speed);
+  for (const m of [newMatch(true), a, b, c]) {
+    const mate = profile(m, 2), rival = profile(m, 1);
+    assert.ok(mate.speed > rival.speed && mate.delay < rival.delay);
+    assert.equal(mate.miss, 0);
+    assert.equal(mate.spread, 0);
+  }
   for (const i of [1, 3]) {
     assert.ok(
       profile(a, i).speed < profile(b, i).speed &&
@@ -152,7 +158,7 @@ test("У сетки напарник не дублирует блок челов
 });
 test("Напарник на Опытном целится диагонально в песок, а не в точку приёма", (t) => {
   const m = newMatch(false, 1, true);
-  const rolls = [0.02, 0.95, 0.5, 0.1, 0.8];
+  const rolls = [0.8, 0.02, 0.95, 0.5, 0.02, 0.95, 0.5, 0.8];
   t.mock.method(Math, "random", () => rolls.shift() ?? 0.5);
   m.phase = "live";
   m.touches = 2;
@@ -228,4 +234,61 @@ test("После атаки и встречного блока свободны�
   for (let n = 0; n < 55 && m.flight.block; n++) step(m, 1 / 120);
   assert.equal(m.last, 0);
   assert.equal(m.touches, 1);
+});
+
+test("Помощь следует за человеком при смене места и в совместной игре", () => {
+  const m = newMatch(true);
+  const kid = profile(m, 1), partner = profile(m, 2);
+  assert.ok(kid.speed < profile(newMatch(), 1).speed);
+  assert.ok(kid.miss > profile(newMatch(), 1).miss);
+  changeSeat(m, 2, false);
+  assert.equal(profile(m, 1), kid);
+  assert.equal(profile(m, 3), kid);
+  changeSeat(m, 0, true);
+  assert.equal(profile(m, 0), partner);
+  changeSeat(m, 3, false);
+  assert.equal(profile(m, 1), partner);
+});
+
+test("Даже крайняя подача напарника остаётся в поле", (t) => {
+  t.mock.method(Math, "random", () => 0.9999);
+  for (const level of [-1, 0, 1, 2]) {
+    const m = newMatch(level < 0, Math.max(0, level));
+    changeSeat(m, 2, false);
+    changeSeat(m, 0, true);
+    m.ready.fill(true);
+    for (let k = 0; k < 240 && !m.flight; k++) step(m, 1 / 120);
+    assert.ok(m.flight.serve);
+    assert.ok(Math.abs(m.flight.x) < 4 && Math.abs(m.flight.y) < 8);
+  }
+});
+
+test("Напарник берёт простой мяч, но может не догнать сильный в угол", (t) => {
+  t.mock.method(Math, "random", () => 0.99);
+  for (const strong of [false, true]) {
+    const m = newMatch(false, 1);
+    m.phase = "live";
+    m.touches = 2;
+    m.last = 2;
+    m.power[0] = strong;
+    changeSeat(m, 1, false);
+    m.players = [
+      { x: -2, y: 1.4 }, { x: -3, y: -4 },
+      { x: 2, y: 2.5 }, { x: 0.5, y: -4 },
+    ];
+    m.targets = structuredClone(m.players);
+    const f = (m.flight = {
+      from: { x: 2, y: 2.5, z: 1.95 }, x: -2, y: 1.4,
+      duration: 1.32, t: 1.319, receiver: 0, lock: { x: 3.6, y: -7.4 },
+    });
+    m.ball = flightAt(f, f.t);
+    step(m, 1 / 120);
+    assert.equal(m.flight.receiver, 3);
+    assert.equal(m.flight.defense.x, m.flight.x);
+    assert.equal(m.flight.defense.y, m.flight.y);
+    for (let k = 0; k < 300 && m.phase === "live" && m.last === 0; k++)
+      step(m, 1 / 120);
+    if (strong) assert.equal(m.score[0], 1);
+    else assert.equal(m.last, 3);
+  }
 });
