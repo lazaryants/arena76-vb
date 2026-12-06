@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { newMatch, input, step, point } from "../backend/match.mjs";
 import {
   service,
+  sandMark,
   celebration,
   clapAt,
   finishAt,
@@ -86,4 +87,30 @@ test("Подброс после готовности, удар и звуки б�
   assert.equal(m.scene, null);
   assert.equal(m.phase, "over");
   assert.equal(m.flight, null);
+});
+
+test("Метка падения на линии и в ауте видна секунду с обеих сторон", () => {
+  for (const side of [-1, 1]) {
+    for (const [x, y, out] of [
+      [0, 4, false],
+      [4, 8, false],
+      [-4.01, 3, true],
+      [1, -8.1, true],
+    ]) {
+      const scene = { type: "point", ball: { x, y, z: -0.01 } };
+      const mark = sandMark(scene, side, 0);
+      assert.deepEqual(mark, { x: x * side, y: y * side, out, opacity: 1 });
+      assert.equal(sandMark(scene, side, 0.75).opacity, 1);
+      assert.ok(sandMark(scene, side, 0.9).opacity < 1);
+      assert.equal(sandMark(scene, side, 1), null);
+    }
+    assert.equal(
+      sandMark({ type: "point", ball: { x: 0, y: 0, z: 2 } }, side, 0.1),
+      null,
+    );
+    assert.equal(
+      sandMark({ type: "toss", ball: { x: 0, y: 0, z: 0 } }, side, 0),
+      null,
+    );
+  }
 });

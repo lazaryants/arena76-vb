@@ -1,3 +1,4 @@
+import { outside } from "./physics.mjs";
 import { pose, smooth, hand } from "./motion.mjs";
 export const clapAt = 0.96,
   returnAt = 1.25,
@@ -138,4 +139,17 @@ export function celebration(scene, targets, s, t) {
     motions.push(p);
   }
   return { players, motions };
+}
+
+// The same snapshot that awarded the point survives the reset for serve.
+// A net fault ends in mid-air and has no mark on the sand.
+export function sandMark(scene, side, t) {
+  if (scene?.type !== "point" || !(scene.ball?.z <= 0) || t >= 1) return null;
+  const { x, y } = scene.ball;
+  return {
+    x: x * side,
+    y: y * side,
+    out: outside(scene.ball),
+    opacity: 1 - smooth((t - 0.78) / 0.22),
+  };
 }

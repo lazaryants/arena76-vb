@@ -118,6 +118,7 @@ test("Атака сохраняет прежнюю точку контакта �
       assert.ok(at(-0.29).bend > 10 && at(-0.29).jump === 0);
       assert.ok(guide(at(-0.13))[5] < palm(at(-0.13))[5]);
       assert.ok(palm(at(0))[5] < guide(at(0))[5]);
+      assert.equal(at(0).jump, strong ? 36 : 25);
       assert.ok(at(0).tuck > 0 && at(0).twist === 0);
       assert.ok(at(0.29).bend > 8 && at(0.29).jump === 0);
       assert.equal(at(0.43).tuck, 0);

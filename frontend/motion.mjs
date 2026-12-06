@@ -19,7 +19,9 @@ function spikePose(t, right, strong) {
   const follow = smooth(t / (strong ? 0.16 : 0.22));
   const settle = smooth((t - 0.26) / 0.17);
   const mix = load * (1 - settle);
-  const jump = Math.max(0, 1 - (t / 0.26) ** 2) * (strong ? 30 : 21);
+  const airborne = Math.max(0, 1 - (t / 0.26) ** 2);
+  const extra = (strong ? 6 : 4) * airborne;
+  const jump = airborne * (strong ? 30 : 21) + extra;
   const bend =
     12 * load * (1 - smooth((t + 0.29) / 0.085)) +
     9 * smooth((t - 0.22) / 0.075) * (1 - smooth((t - 0.295) / 0.135));
@@ -35,7 +37,11 @@ function spikePose(t, right, strong) {
       ? 29 + 8 * rise - 16 * swing + 5 * follow
       : 27 - 3 * rise + 5 * swing;
     const ey = hitting
-      ? -43 - 31 * rise - 11 * swing + (strong ? 29 : 16) * follow
+      ? -43 -
+        31 * rise -
+        11 * swing +
+        (strong ? 29 : 16) * follow +
+        extra * 0.55
       : -43 - 34 * rise + 27 * swing;
     const hx = hitting
       ? 38 - 12 * rise - 9 * swing - (strong ? 26 : -10) * follow
@@ -44,7 +50,8 @@ function spikePose(t, right, strong) {
       ? -32 -
         (strong ? 28 : 47) * rise -
         (strong ? 49 : 30) * swing +
-        (strong ? 70 : 37) * follow
+        (strong ? 70 : 37) * follow +
+        extra
       : -32 - 69 * rise + 66 * swing;
     arms.push([
       d * 11 + twist * 22,
@@ -65,7 +72,7 @@ function spikePose(t, right, strong) {
     arms,
     twist,
     right,
-    tuck: jump / 30,
+    tuck: jump / 36,
     front: t > 0 && t < 0.34,
   };
 }

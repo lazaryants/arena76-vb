@@ -1,4 +1,4 @@
-import { celebration, service, serveAt } from "./interlude.mjs";
+import { celebration, service, serveAt, sandMark } from "./interlude.mjs";
 import { kit, skinFor } from "./kit.mjs";
 import {
   blockPose,
@@ -775,6 +775,39 @@ function ball(x, y, z, visual) {
   c.drawImage(sheen, px - r, py - r, 2 * r, 2 * r);
 }
 
+function drawSandMark(mark, t) {
+  const { x, y, out, opacity } = mark;
+  const px = X(x, y),
+    py = Y(y);
+  const r = Math.max(12, scale(y) * 0.32);
+  const color = out ? "#ce1634" : "#007650";
+  c.save();
+  c.globalAlpha = opacity;
+  if (px < 0 || px > w || py < 0 || py > h) {
+    // A deep corner can fall beyond a narrow canvas. Indicate the
+    // direction at its edge instead of inventing an in-frame landing.
+    const cx = Math.max(15, Math.min(w - 15, px));
+    const cy = Math.max(15, Math.min(h - 15, py));
+    c.translate(cx, cy);
+    c.rotate(Math.atan2(py - cy, px - cx));
+    line([-10, -11, 13, 0, -10, 11], "white", 1, true);
+    line([-7, -7, 9, 0, -7, 7], color, 1, true);
+  } else {
+    const size = r * (1 + 0.42 * (1 - smooth(t / 0.22)));
+    c.beginPath();
+    c.ellipse(px, py, size, size * 0.58, 0, 0, 2 * Math.PI);
+    c.lineWidth = 5;
+    c.strokeStyle = "#fffcf2";
+    c.stroke();
+    c.lineWidth = 2.8;
+    c.strokeStyle = color;
+    c.stroke();
+    oval(px, py, r * 0.43, r * 0.26, "#fff7df");
+    oval(px, py, r * 0.31, r * 0.18, color);
+  }
+  c.restore();
+}
+
 function outAlert(x, y) {
   const small = w < 600 || h < 420;
   const bw = small ? 76 : 106,
@@ -1042,6 +1075,8 @@ export function draw(
     }
   }
   if (scene?.type === "point") {
+    const mark = sandMark(scene, s, t);
+    if (mark) drawSandMark(mark, t);
     if (t < 0.45) {
       const last = scene.ball;
       c.save();

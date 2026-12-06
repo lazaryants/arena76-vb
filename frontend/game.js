@@ -684,7 +684,13 @@ function render() {
   if (m.scene?.type === "toss")
     hint.textContent =
       "Подаёт пара " + team(m.server) + " · №" + (m.server < 2 ? 1 : 2);
-  hint.classList.toggle("live", m.phase === "live" || m.scene?.type === "toss");
+  // Keep the result banner off the far baseline while the mark is visible.
+  const farPoint =
+    m.scene?.type === "point" && m.scene.ball.y * (seat % 2 ? -1 : 1) < 0;
+  hint.classList.toggle(
+    "live",
+    m.phase === "live" || m.scene?.type === "toss" || farPoint,
+  );
   if (m.phase === "live" && m.blocks) {
     const f = m.flight;
     if (
