@@ -2,6 +2,8 @@ import { celebration, service, serveAt } from "./interlude.mjs";
 import { kit, skinFor } from "./kit.mjs";
 import {
   blockPose,
+  strideAt,
+  runPose,
   descent,
   arc,
   pose,
@@ -347,25 +349,54 @@ function landscape() {
   }
 }
 const stills = new Map();
-function standing(i, girl, back) {
+// Keep at most two 12-frame cycles per player. Reverse the phase for
+// opposite travel while keeping the same foot lifted.
+const cycles = [];
+const frames = 12;
+function running(state) {
+  const across = Math.abs(state.dx) > Math.abs(state.dy);
+  const sign = Math.sign(across ? state.dx : state.dy);
+  const frame = Math.round((sign * state.phase * frames) / (2 * Math.PI));
+  return {
+    cycle: ((frame + frames) % frames) + (across ? 0 : frames),
+    mix: 1,
+  };
+}
+function sprite(i, girl, back, cycle) {
   const id = i * 4 + Number(girl) * 2 + Number(back);
-  if (!stills.has(id)) {
+  const run = cycle != null;
+  if (run && cycles[i]?.id !== id) cycles[i] = { id, images: new Map() };
+  const cache = run ? cycles[i].images : stills;
+  const key = run ? cycle : id;
+  if (!cache.has(key)) {
     const layer = document.createElement("canvas");
-    layer.width = 192;
-    layer.height = 342;
+    layer.width = run ? 160 : 192;
+    layer.height = run ? 228 : 342;
     const previous = c;
     try {
       c = layer.getContext("2d");
-      c.scale(3, 3);
-      c.translate(32, 106);
+      const ratio = run ? 2 : 3;
+      c.scale(ratio, ratio);
+      c.translate(run ? 40 : 32, 106);
       c.lineCap = c.lineJoin = "round";
-      body(i, girl, back, rest);
-      stills.set(id, layer);
+      const p = run
+        ? runPose(
+            {
+              phase: ((cycle % frames) * 2 * Math.PI) / frames,
+              dx: Number(cycle < frames),
+              dy: Number(cycle >= frames),
+            },
+            1,
+          )
+        : rest;
+      if (run) p.lean = 0;
+      body(i, girl, back, p);
+      cache.set(key, layer);
     } finally {
       c = previous;
     }
   }
-  return stills.get(id);
+  return cache.get(key);
 }
 function body(i, girl, back, motion) {
   const [skin, light] = skinFor(i);
@@ -373,18 +404,20 @@ function body(i, girl, back, motion) {
   c.translate(motion.stepX ?? 0, motion.stepY ?? 0);
   for (const d of [-1, 1]) {
     const step = (motion.stride ?? 0) * d;
-    const spread = 17 + motion.bend * 0.48 + step * 4,
-      foot = -3 - motion.jump - Math.max(0, step) * 10;
-    const thigh = d * (14 + motion.bend * 0.72),
-      knee = -20 + motion.bend * 0.38 - motion.jump - Math.max(0, step) * 6;
+    const lift = Math.max(0, (motion.lift ?? motion.stride ?? 0) * d);
+    const lateral = (motion.runX ?? 0) * step;
+    const footX = d * (17 + motion.bend * 0.48) + lateral * 12;
+    const foot = -3 - motion.jump - lift * 11 + step * (motion.runY ?? 0) * 5;
+    const thigh = d * (14 + motion.bend * 0.72) + lateral * 6;
+    const knee = -20 + motion.bend * 0.38 - motion.jump - lift * 6;
     const hip = d * 7 + motion.lean,
       waist = -35 + motion.shift;
     line(
-      [hip, waist, thigh, knee, d * spread, foot, d * (spread + 4), foot + 1],
+      [hip, waist, thigh, knee, footX, foot, footX + d * 4, foot + 1],
       skin,
       9,
     );
-    line([hip, waist, thigh, knee - 1, d * spread, foot - 2], light, 5);
+    line([hip, waist, thigh, knee - 1, footX, foot - 2], light, 5);
     line(
       [hip, -40 + motion.shift, hip * 0.52 + thigh * 0.48, -29 + motion.shift],
       girl ? (i % 2 ? "#a71a3c" : "#06489c") : "#112d51",
@@ -393,7 +426,13 @@ function body(i, girl, back, motion) {
   }
   for (const d of [-1, 1]) {
     const x = d * 7 + motion.lean,
-      tip = x * 0.52 + d * (14 + motion.bend * 0.72) * 0.48;
+      tip =
+        x * 0.52 +
+        d *
+          (14 +
+            motion.bend * 0.72 +
+            (motion.runX ?? 0) * (motion.stride ?? 0) * 6) *
+          0.48;
     line(
       [x + d * 5, -39 + motion.shift, tip + d * 5, -29 + motion.shift],
       accent,
@@ -425,7 +464,7 @@ function body(i, girl, back, motion) {
   c.save();
   if (motion.slump) {
     c.translate(0, -38);
-    c.rotate(motion.slump * 0.14);
+    c.rotate(motion.slump * 0.14 + (motion.nod ?? 0) * 0.1);
     c.scale(1, 1 - 0.08 * motion.slump);
     c.translate(0, 38);
   }
@@ -469,8 +508,10 @@ function player(x, y, i, me, back, motion, active, girl) {
     c.lineWidth = 3;
     c.stroke();
   }
-  if (motion === rest) c.drawImage(standing(i, girl, back), -32, -106, 64, 114);
-  else body(i, girl, back, motion);
+  if (motion === rest) c.drawImage(sprite(i, girl, back), -32, -106, 64, 114);
+  else if (motion.cycle != null) {
+    c.drawImage(sprite(i, girl, back, motion.cycle), -40, -106, 80, 114);
+  } else body(i, girl, back, motion);
   if (me && !active && motion.mix < 0.1) {
     c.fillStyle = "#075ad7";
     c.beginPath();
@@ -495,6 +536,7 @@ function projected(b, s) {
   ];
 }
 const rest = pose("idle", 0, 1, 1);
+const gaitStates = Array.from({ length: 4 }, () => ({}));
 function animation(m, f, s, ps) {
   const motions = Array(4).fill(rest);
   if (!f || m.phase !== "live") return { motions };
@@ -522,7 +564,8 @@ function animation(m, f, s, ps) {
     if (time < -0.43 || time > 0.43 || distance > 1.85) continue;
     const motion = pose(kind, time, right, right, strong);
     const weight =
-      smooth(1 - Math.abs(time) / 0.31) * smooth((1.6 - distance) / 0.48);
+      smooth(1 - Math.abs(time) / (incoming ? 0.31 : 0.085)) *
+      smooth((1.6 - distance) / 0.48);
     const py = p.y * s,
       k = scale(py) / 50;
     const shiftX = (anchor[0] - X(p.x * s, py)) / k - dx,
@@ -881,6 +924,26 @@ export function draw(
   let { motions, screen, stop } = animation(m, f, s, players);
   const scene = m?.scene,
     t = (scene?.t ?? 0) + Math.min(0.025, elapsed);
+  const now = performance.now();
+  for (let i = 0; i < 4; i++) {
+    const state = gaitStates[i];
+    if (m?.phase !== "live" || scene) {
+      state.x = NaN;
+      continue;
+    }
+    const gait = strideAt(state, players[i], now, s);
+    if (gait < 0.025) continue;
+    if (motions[i] === rest)
+      motions[i] = gait > 0.85 ? running(state) : runPose(state, gait);
+    else {
+      const p = motions[i],
+        amount = gait * (1 - p.mix);
+      p.stride = Math.sin(state.phase) * amount;
+      p.lift = Math.cos(state.phase) * amount;
+      p.runX = state.dx;
+      p.runY = state.dy;
+    }
+  }
   let held = null;
   if (scene?.type === "point") {
     ({ players, motions } = celebration(scene, ps, s, t));

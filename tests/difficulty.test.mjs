@@ -178,3 +178,54 @@ test("Напарник на Опытном целится диагонально
   );
   assert.ok(shot.x > end.x);
 });
+
+test("После атаки и встречного блока свободный прицел сразу отпускает игрока", (t) => {
+  t.mock.method(Math, "random", () => 0.5);
+  const m = newMatch(false, 1, true);
+  m.bots.fill(false);
+  m.phase = "live";
+  m.last = 2;
+  m.touches = 2;
+  m.free[0] = true;
+  m.players = [
+    { x: 0, y: 1.4 },
+    { x: 0, y: -0.5 },
+    { x: -3, y: 6 },
+    { x: 3, y: -6 },
+  ];
+  m.targets = structuredClone(m.players);
+  m.flight = {
+    from: { x: -1, y: 2.5, z: 1.95 },
+    x: 0,
+    y: 1.4,
+    duration: 1.55,
+    t: 1.54,
+    receiver: 0,
+  };
+  m.ball = flightAt(m.flight, m.flight.t);
+  step(m, 1 / 120);
+  assert.ok(m.flight.lock);
+  input(m, 0, { type: "power" });
+  step(m, 1 / 120);
+  assert.equal(m.last, 0);
+  assert.ok(!m.flight.lock);
+  input(m, 0, { type: "move", x: 1.5, y: 1.4 });
+  step(m, 1 / 120);
+  assert.ok(Math.abs(m.players[0].x - 8.5 / 120) < 1e-8);
+  for (let n = 0; n < 45 && !m.flight.block; n++) step(m, 1 / 120);
+  assert.ok(m.flight.block);
+  assert.equal(m.flight.receiver, 0);
+  for (let n = 0; n < 36; n++) step(m, 1 / 120);
+  input(m, 0, { type: "move", x: m.flight.x, y: m.flight.y });
+  const before = { ...m.players[0] };
+  step(m, 1 / 120);
+  assert.ok(
+    Math.abs(
+      Math.hypot(m.players[0].x - before.x, m.players[0].y - before.y) -
+        8.5 / 120,
+    ) < 1e-8,
+  );
+  for (let n = 0; n < 55 && m.flight.block; n++) step(m, 1 / 120);
+  assert.equal(m.last, 0);
+  assert.equal(m.touches, 1);
+});

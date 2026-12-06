@@ -121,3 +121,53 @@ export function blockPose(time) {
   }
   return p;
 }
+
+// Advance by metres travelled. Opponents arrive in snapshots, so a duplicate
+// render of the same sample must not restart the gait or invent a new step.
+export function strideAt(state, pos, now, side) {
+  const dx = (pos.x - state.x) * side,
+    dy = (pos.y - state.y) * side;
+  const dist = Math.hypot(dx, dy);
+  if (!Number.isFinite(dist) || dist > 1.6 || now - state.time > 250) {
+    Object.assign(state, {
+      x: pos.x,
+      y: pos.y,
+      time: now,
+      phase: 0,
+      dx: 0,
+      dy: 0,
+      gait: 0,
+    });
+    return 0;
+  }
+  if (dist > 0.0001) {
+    const speed = (dist * 1000) / Math.max(1, now - state.time);
+    state.phase = (state.phase + dist * 2.55) % (Math.PI * 2);
+    state.dx = dx / dist;
+    state.dy = dy / dist;
+    state.gait = Math.min(1, speed / 3.2);
+    state.time = now;
+    state.x = pos.x;
+    state.y = pos.y;
+  }
+  return state.gait * (1 - smooth((now - state.time - 42) / 85));
+}
+
+export function runPose(state, amount) {
+  const p = pose("idle", 0, 1, 1);
+  const stride = Math.sin(state.phase) * amount;
+  p.stride = stride;
+  p.lift = Math.cos(state.phase) * amount;
+  p.runX = state.dx;
+  p.runY = state.dy;
+  p.lean = state.dx * amount * 4;
+  p.shift = -Math.abs(stride) * 3;
+  for (const a of p.arms) {
+    const d = Math.sign(a[0]);
+    a[2] -= stride * d * state.dx * 5;
+    a[3] -= amount * 3;
+    a[4] -= stride * d * state.dx * 10;
+    a[5] -= amount * 12 + stride * d * 9;
+  }
+  return p;
+}

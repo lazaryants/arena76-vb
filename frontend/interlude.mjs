@@ -54,7 +54,10 @@ export function celebration(scene, targets, s, t) {
       winner = i % 2 === team;
     const p = pose("idle", 0, 1, 1);
     p.mix = 1;
-    let run = 0;
+    let run = 0,
+      distance = 0,
+      direction = 0,
+      depth = 0;
     if (winner) {
       const side = i === first ? -1 : 1,
         dir = -side * s;
@@ -64,7 +67,10 @@ export function celebration(scene, targets, s, t) {
       const a = t < returnAt ? start : meet,
         b = t < returnAt ? meet : goal,
         k = t < returnAt ? arrival : exit;
-      run = 4 * k * (1 - k);
+      distance = Math.hypot(b.x - a.x, b.y - a.y);
+      direction = ((b.x - a.x) * s) / (distance || 1);
+      depth = ((b.y - a.y) * s) / (distance || 1);
+      run = 4 * k * (1 - k) * Math.min(1, distance);
       players.push({
         x: blend(a.x, b.x, k),
         y:
@@ -73,13 +79,21 @@ export function celebration(scene, targets, s, t) {
       });
       const raise = smooth((t - 0.57) / 0.39) * smooth((1.36 - t) / 0.32);
       const reach = 32.5 * dir;
-      p.jump = 7 * Math.max(0, 1 - ((t - clapAt) / 0.21) ** 2);
-      p.shift = -p.jump;
+      const spring = smooth((t - 0.61) / 0.14) * smooth((0.87 - t) / 0.12);
+      const land = smooth((t - 1.09) / 0.09) * smooth((1.32 - t) / 0.14);
+      p.jump = (double ? 15 : 10) * Math.max(0, 1 - ((t - clapAt) / 0.19) ** 2);
+      p.bend = 6 * spring + 5 * land;
+      p.shift = p.bend - p.jump;
       arm(p, dir, [25 * dir, -77, reach, -96], raise);
       if (double) {
         arm(p, -dir, [8 * dir, -51, reach, -72], raise);
         p.front = true;
       } else arm(p, -dir, [-26 * dir, -52, -34 * dir, -60], raise);
+      // Recoil, then a quick raised fist on the way back to position.
+      const cheer = smooth((t - clapAt) / 0.17) * smooth((1.52 - t) / 0.28);
+      arm(p, dir, [31 * dir, -70, 26 * dir, -94], cheer);
+      if (double) arm(p, -dir, [-27 * dir, -68, -22 * dir, -89], cheer);
+      p.cheer = cheer;
       p.clap = dir;
       p.double = double;
       p.flash = Math.max(0, 1 - Math.abs(t - clapAt) / 0.14);
@@ -95,16 +109,32 @@ export function celebration(scene, targets, s, t) {
       p.lean = 3 * sad;
       p.slump = sad;
       for (const d of [-1, 1]) arm(p, d, [16 * d, -43, 15 * d, -22], sad);
-      run =
-        Math.min(1, Math.hypot(start.x - goal.x, start.y - goal.y)) *
-        4 *
-        k *
-        (1 - k);
+      const regret = smooth((t - 0.09) / 0.27) * smooth((1.02 - t) / 0.36);
+      p.nod = regret * Math.sin((t - 0.1) * 9);
+      if (i < 2) {
+        arm(p, 1, [30, -63, 13, -83], regret);
+        p.front = true;
+      } else {
+        for (const d of [-1, 1]) arm(p, d, [28 * d, -57, 34 * d, -67], regret);
+      }
+      distance = Math.hypot(goal.x - start.x, goal.y - start.y);
+      direction = ((goal.x - start.x) * s) / (distance || 1);
+      depth = ((goal.y - start.y) * s) / (distance || 1);
+      run = Math.min(1, distance) * 4 * k * (1 - k);
     }
-    p.stride = run * Math.sin(t * 25 + i * Math.PI);
+    const phase = t * Math.min(23, 10 + distance * 2.8) + i * Math.PI;
+    p.stride = run * Math.sin(phase);
+    p.lift = run * Math.cos(phase);
+    p.runX = direction;
+    p.runY = depth;
     p.shift -= Math.abs(p.stride) * 3;
     for (const d of [-1, 1])
-      arm(p, d, [22 * d, -45, 26 * d, -48 + 14 * p.stride * d], run);
+      arm(
+        p,
+        d,
+        [22 * d, -45, 26 * d, -48 + 14 * p.stride * d],
+        run * (1 - (p.cheer ?? 0)),
+      );
     motions.push(p);
   }
   return { players, motions };

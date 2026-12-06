@@ -326,11 +326,23 @@ function setAim(aim) {
   // Send a last-moment correction without waiting for the next frame.
   if (wasOutside && !outside(selected)) flush();
 }
+// A return movement can arrive before the snapshot that releases the aim.
+// Retain only a recent motion back over our half, never a click or stale aim.
+let recovery = null;
 function pointAt(e) {
   showDestination = false;
   if (!m || m.bots[seat]) return;
   if (locked) {
     const aim = aimPosition(e, seat, selected ?? m.flight.lock);
+    if (e.type === "pointermove" && e.pointerType === "mouse") {
+      const rect = canvas.getBoundingClientRect();
+      const own = (e.clientY - rect.top) / rect.height > 0.51;
+      const now = performance.now();
+      const remaining =
+        m.flight.duration - m.flight.t - (now - snapshotTime) / 1000;
+      recovery =
+        own && remaining < 0.16 ? { at: now, move: position(e, seat) } : null;
+    }
     if (!aim) return;
     setAim(aim);
   } else {
@@ -554,7 +566,17 @@ function sync() {
     if (locked) {
       local = { ...m.players[seat] };
       goal = m.targets[seat];
+    } else if (
+      recovery &&
+      m.phase === "live" &&
+      !m.bots[seat] &&
+      performance.now() - recovery.at < 300 &&
+      (m.last === seat || m.flight.block)
+    ) {
+      goal = destination(recovery.move, seat);
+      send(recovery.move);
     }
+    recovery = null;
   }
 
   if (m.phase !== "live" || m.bots[seat]) {
@@ -684,7 +706,13 @@ function render() {
       hint.textContent =
         m.touches === 1
           ? "Касание блока · Осталось 2 удара"
-          : "Блок! · Мяч вернулся";
+          : g?.mine
+            ? g.inside
+              ? "Блок · На месте"
+              : "После блока · Ваш мяч!"
+            : g
+              ? "После блока · Мяч напарника"
+              : "Блок! · Мяч вернулся";
     else if (m.touches === 2 && f.receiver % 2 !== seat % 2)
       hint.textContent =
         Math.abs(m.players[seat].y) <= blockDepth
