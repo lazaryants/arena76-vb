@@ -178,9 +178,23 @@ function send(data) {
   if (ws?.readyState === 1) ws.send(JSON.stringify(data));
 }
 const ready = $("#ready");
+const serveChoice = $("#serveMode");
+try {
+  if (localStorage.getItem("vb-serve-mode") === "auto")
+    serveChoice.value = "auto";
+} catch {}
+serveChoice.onchange = () => {
+  try {
+    localStorage.setItem("vb-serve-mode", serveChoice.value);
+  } catch {}
+  // Changing the preference never submits the serve.
+  if (serving) serveMode(false);
+  else if (m) render();
+};
 let serving = null,
   press = null;
 const canServe = () =>
+  serveChoice.value === "manual" &&
   m?.phase === "ready" &&
   !m.scene &&
   seat === m.server &&
@@ -231,10 +245,20 @@ ready.onclick = () => {
     serveMode(true);
     return;
   }
-  send({ type: "ready", free: free.checked, rematch: m.phase === "over" });
+  send({
+    type: "ready",
+    free: free.checked,
+    rematch: m.phase === "over",
+    auto: serveChoice.value === "auto",
+  });
 };
 window.addEventListener("keydown", (e) => {
-  if (e.code === "Space" && !ready.hidden && !$("dialog[open]")) {
+  if (
+    e.code === "Space" &&
+    e.target !== serveChoice &&
+    !ready.hidden &&
+    !$("dialog[open]")
+  ) {
     e.preventDefault();
     ready.click();
   }

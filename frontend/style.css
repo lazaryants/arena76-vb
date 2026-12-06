@@ -383,6 +383,23 @@ dialog h3 {
   top: auto;
   bottom: 10px;
 }
+.serveChoice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 14px;
+}
+#serveMode {
+  min-width: 0;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid #bbd3ee;
+  background: white;
+  color: #124d96;
+  font: inherit;
+}
 .trace {
   display: flex;
   align-items: center;

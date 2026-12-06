@@ -23,7 +23,12 @@ const home = (m, i) => (i < 2 ? -1 : 1) * m.flank[i % 2];
 function drawFlanks() {
   return [0, 1].map(() => (Math.random() < 0.5 ? -1 : 1));
 }
-export function newMatch(easy = false, level = 0, blocks = false) {
+export function newMatch(
+  easy = false,
+  level = 0,
+  blocks = false,
+  bots = [false, true, true, true],
+) {
   const m = {
     easy,
     level: easy ? 0 : level,
@@ -37,8 +42,7 @@ export function newMatch(easy = false, level = 0, blocks = false) {
     sets: [0, 0],
     server: 0,
     order: [0, 1],
-    bots: [false, true, true, true],
-    ready: [false, true, true, true],
+    bots: bots.slice(),
     events: [],
     note: "",
     power: [],
@@ -50,11 +54,18 @@ export function newMatch(easy = false, level = 0, blocks = false) {
 }
 // Never serialize a pending serve in the shared WebSocket snapshot.
 const serves = new WeakMap();
+// Sample once per rally. Two independent draws keep most starts near
+// the usual position, with occasional larger gaps for a tactical serve.
+function startPosition(m, i) {
+  const spread = () => Math.random() - Math.random();
+  const x = 2 * home(m, i) + (m.bots[i] ? 0.85 * spread() : 0);
+  const depth = i === m.server ? 8.45 : 5 + (m.bots[i] ? 1.05 * spread() : 0);
+  return { x, y: sign(i) * depth };
+}
 function reset(m) {
   serves.delete(m);
-  m.players = [0, 1, 2, 3].map((i) => ({ x: 2 * home(m, i), y: sign(i) * 5 }));
+  m.players = [0, 1, 2, 3].map((i) => startPosition(m, i));
   const p = m.players[m.server];
-  p.y = 8.45 * sign(m.server);
   m.ball = { x: p.x, y: p.y, z: 1.4 };
   m.targets = structuredClone(m.players);
   m.ready = m.bots.slice();
@@ -66,7 +77,13 @@ function reset(m) {
 export function changeSeat(m, i, bot) {
   if (m.flight?.receiver === i) delete m.flight.quick;
   if (i === m.server) serves.delete(m);
+  const changed = m.bots[i] !== bot;
   m.bots[i] = bot;
+  if (changed && m.phase === "ready" && m.scene?.type !== "toss") {
+    const p = (m.players[i] = startPosition(m, i));
+    m.targets[i] = { ...p };
+    if (i === m.server) m.ball = { ...p, z: 1.4 };
+  }
   m.free[i] = false;
   if (m.flight?.receiver === i) delete m.flight.lock;
   m.ready[i] = bot;
@@ -89,19 +106,30 @@ export function input(m, i, msg) {
   }
   if (msg.type === "ready" && m.phase !== "live") {
     if (m.phase === "over") {
-      const bots = m.bots.slice();
-      Object.assign(m, newMatch(m.easy, m.level, m.blocks), {
-        bots,
+      Object.assign(m, newMatch(m.easy, m.level, m.blocks, m.bots), {
         girls: m.girls,
-        ready: bots.slice(),
       });
     }
-    if (msg.rematch && i === m.server && !msg.serve) return;
+    if (msg.rematch && i === m.server && !msg.serve && !msg.auto) return;
     if (i === m.server && msg.serve) {
       const { x, y, power } = msg.serve;
       if (m.scene || m.ready[i] || ![x, y, power].every(Number.isFinite))
         return;
       serves.set(m, serveAim({ x, y }, i, clamp(power, 0, 1), m.easy));
+    }
+    if (
+      i === m.server &&
+      msg.auto === true &&
+      !msg.serve &&
+      !m.ready[i] &&
+      !m.scene
+    ) {
+      // A regular, low-risk serve with variation in direction and depth.
+      const target = {
+        x: (Math.random() - 0.5) * 5.8,
+        y: 3.8 + Math.random() * 3.2,
+      };
+      serves.set(m, serveAim(target, i, 0, m.easy));
     }
     m.free[i] = msg.free === true;
     m.ready[i] = true;
