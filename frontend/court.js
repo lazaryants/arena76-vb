@@ -564,7 +564,7 @@ function animation(m, f, s, ps) {
     if (time < -0.43 || time > 0.43 || distance > 1.85) continue;
     const motion = pose(kind, time, right, right, strong);
     const weight =
-      smooth(1 - Math.abs(time) / (incoming ? 0.31 : 0.085)) *
+      smooth(1 - Math.abs(time) / (incoming && !m.manual?.[i] ? 0.31 : 0.085)) *
       smooth((1.6 - distance) / 0.48);
     const py = p.y * s,
       k = scale(py) / 50;
@@ -816,7 +816,8 @@ function aimMarker(f, s, cursor, strong, selected, playerPos, motion) {
 // Draw the same interval that the server tests at the plane of the net.
 function blockBands(m, f, seat, players, s, selected, goal) {
   if (!m?.blocks || m.phase !== "live" || f.serve || f.block) return;
-  const pass = m.touches === 2 || (m.touches === 1 && m.power[f.receiver]);
+  const pass =
+    m.touches === 2 || (m.touches === 1 && (m.power[f.receiver] || f.lock));
   const shot = m.touches === 0 && f.net && f.t < f.net.time;
   if (!pass && !shot) return;
   const team = pass ? 1 - (f.receiver % 2) : Number(f.y < 0);
@@ -994,7 +995,10 @@ export function draw(
           );
       });
   }
-  if (g?.mine && (m.touches === 2 || (m.touches === 1 && m.power[seat])))
+  if (
+    g?.mine &&
+    (m.touches === 2 || (m.touches === 1 && (m.power[seat] || f.lock)))
+  )
     aimMarker(
       f,
       s,

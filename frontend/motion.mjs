@@ -7,7 +7,11 @@ export function stroke(m, f, incoming) {
   if (!incoming && f.serve) return "serve";
   const n = m.touches;
   if (incoming)
-    return n === 0 ? "dig" : n === 1 && !m.power[f.receiver] ? "set" : "attack";
+    return n === 0
+      ? "dig"
+      : n === 1 && !m.power[f.receiver] && !f.lock
+        ? "set"
+        : "attack";
   return n === 1 ? "dig" : n === 2 ? "set" : "attack";
 }
 export function pose(kind, t, right, side, strong = false) {

@@ -28,6 +28,8 @@ export function newMatch(easy = false, level = 0, blocks = false) {
     blocks,
     scene: null,
     girls: [false, true, true, false],
+    serial: 0,
+    manual: [false, false, false, false],
     free: [false, false, false, false],
     phase: "ready",
     started: false,
@@ -61,6 +63,7 @@ function reset(m) {
 }
 export function changeSeat(m, i, bot) {
   m.bots[i] = bot;
+  m.manual[i] = false;
   m.free[i] = false;
   if (m.flight?.receiver === i) delete m.flight.lock;
   m.ready[i] = bot;
@@ -92,13 +95,50 @@ export function input(m, i, msg) {
       });
     }
     m.free[i] = msg.free === true;
+    m.manual[i] = m.free[i] && msg.manual === true;
     m.ready[i] = true;
     return;
   }
   const f = m.flight;
   if (msg.type === "free") {
     m.free[i] = msg.enabled === true;
-    if (!m.free[i] && f?.receiver === i) delete f.lock;
+    m.manual[i] = m.free[i] && msg.manual === true;
+    if (f?.receiver === i) {
+      delete f.lock;
+      delete f.released;
+      m.power[i] = false;
+    }
+    return;
+  }
+  // A gesture belongs to one pass only. A late release must never arm
+  // a rebound, the next pass or a different player's shot.
+  if (m.manual[i] && ["hold", "commit", "cancel", "aim"].includes(msg.type)) {
+    if (
+      m.phase !== "live" ||
+      f?.receiver !== i ||
+      f.id !== msg.id ||
+      f.block ||
+      f.serve ||
+      m.touches < 1 ||
+      f.y * sign(i) <= 0
+    )
+      return;
+    if (msg.type === "hold") {
+      if (!inZone(m.players[i], f)) return;
+      m.targets[i] = { ...m.players[i] };
+      m.power[i] = msg.strong === true;
+      f.lock = landing(f.x, 5, i);
+      delete f.released;
+    } else if (f.lock && !f.released) {
+      if (msg.type === "cancel") {
+        delete f.lock;
+        m.power[i] = false;
+      } else {
+        if (Number.isFinite(msg.x) && Number.isFinite(msg.y))
+          f.lock = landing(msg.x, msg.y, i);
+        if (msg.type === "commit") f.released = true;
+      }
+    }
     return;
   }
   if (
@@ -110,7 +150,7 @@ export function input(m, i, msg) {
     Number.isFinite(msg.y)
   )
     f.lock = landing(msg.x, msg.y, i);
-  if (f?.receiver === i && f.lock && msg.type === "move") return;
+  if (f?.receiver === i && f.lock && !f.released && msg.type === "move") return;
   if (msg.type === "move" && Number.isFinite(msg.x) && Number.isFinite(msg.y)) {
     m.aim[i] = clamp(msg.x, -4, 4);
     if (m.phase === "live") m.targets[i] = destination(msg, i);
@@ -251,7 +291,7 @@ function launch(m, i, f) {
     lastFlight.t - lastFlight.duration < 0.035
       ? { x: lastFlight.x, y: lastFlight.y }
       : f.from;
-  m.flight = { ...f, t: 0, receiver, visualOrigin };
+  m.flight = { ...f, id: ++m.serial, t: 0, receiver, visualOrigin };
   if (m.blocks) {
     m.flight.net = crossing(f);
     if (m.touches === 2 && f.y * s > 0) {
@@ -293,11 +333,13 @@ function launch(m, i, f) {
     const angle = Math.random() * Math.PI * 2;
     // A spike into open sand forces a turn and a longer first step.
     // No random miss for a ball sent straight at the partner.
-    const turn = skill.partner && f.strong
-      ? clamp((dist(m.players[receiver], f) - 1.5) * 0.145, 0, 0.29)
-      : 0;
+    const turn =
+      skill.partner && f.strong
+        ? clamp((dist(m.players[receiver], f) - 1.5) * 0.145, 0, 0.29)
+        : 0;
     m.flight.defense = {
-      reaction: skill.partner && !f.strong ? 0.08 : reaction * skill.delay + turn,
+      reaction:
+        skill.partner && !f.strong ? 0.08 : reaction * skill.delay + turn,
       x: f.x + error * Math.cos(angle),
       y: f.y + error * Math.sin(angle),
     };
@@ -336,7 +378,11 @@ function hit(m, i, serve = false) {
   const attackable = !serve && m.touches >= 1;
   const contact = attackable ? { x: m.flight.x, y: m.flight.y } : undefined;
   const skill = profile(m, i);
-  if (attackable && !m.bots[i] && (m.touches === 2 || m.power[i])) {
+  if (
+    attackable &&
+    !m.bots[i] &&
+    (m.touches === 2 || m.power[i] || m.flight.lock)
+  ) {
     const strong = !!m.power[i];
     const locked = m.flight.receiver === i && m.flight.lock;
     contact.landing = attackLanding(
@@ -449,6 +495,7 @@ export function step(m, dt) {
   if (
     !f.lock &&
     m.free[r] &&
+    !m.manual[r] &&
     !m.bots[r] &&
     (m.touches === 2 || (m.touches === 1 && m.power[r])) &&
     inZone(m.players[r], f)
