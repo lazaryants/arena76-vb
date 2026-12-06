@@ -7,6 +7,7 @@ import {
 } from "./joystick.mjs";
 import { kit } from "./kit.mjs";
 import {
+  assistAim,
   landing,
   guide,
   destination,
@@ -269,6 +270,7 @@ $("#looksBtn").onclick = () => {
 const trace = $("#trace");
 const free = $("#free");
 let locked = false,
+  rawAim = null,
   selected = null;
 free.onchange = () => {
   send({ type: "free", enabled: free.checked });
@@ -288,7 +290,7 @@ function updateAimHint() {
       ? "Аут · Сместите прицел внутрь"
       : "Цельтесь · Удар заряжен"
     : risk
-      ? "Навес в поле · Сильный удар в аут"
+      ? "Навес в поле · Для силы цельтесь ближе"
       : (m.blocks ? "Навес над блоком" : "Цельтесь") +
         " · " +
         (pad.offsetHeight ? "Сильный удар" : "ЛКМ для силы");
@@ -318,7 +320,8 @@ function flush() {
 }
 function setAim(aim) {
   const wasOutside = outside(selected ?? m.flight.lock);
-  selected = landing(aim.x, aim.y, seat);
+  rawAim = landing(aim.x, aim.y, seat);
+  selected = assistAim(rawAim, m, seat);
   pending = { type: "aim", ...selected };
   // Send a last-moment correction without waiting for the next frame.
   if (wasOutside && !outside(selected)) flush();
@@ -392,7 +395,7 @@ function slide(e, r) {
   }
   if (!local || m.phase !== "live") return;
   if (locked) {
-    setAim(slideTarget(selected ?? m.flight.lock, dx, dy, seat, true));
+    setAim(slideTarget(rawAim ?? m.flight.lock, dx, dy, seat, true));
   } else {
     goal = slideTarget(goal ?? local, dx, dy, seat, false);
     showDestination = true;
@@ -482,7 +485,7 @@ function drive(dt) {
   if (!dx && !dy) return;
   const side = seat % 2 ? -1 : 1;
   if (locked) {
-    const a = selected ?? m.flight.lock;
+    const a = rawAim ?? m.flight.lock;
     setAim(landing(a.x + side * dx * 8, a.y + side * dy * 8, seat));
   } else {
     goal = destination(
@@ -546,7 +549,7 @@ function sync() {
     locked = active;
     $("#padMode").textContent = locked ? "Прицел" : "Бег";
     pending = null;
-    selected = null;
+    rawAim = selected = null;
     canvas.style.cursor = locked ? "crosshair" : "";
     if (locked) {
       local = { ...m.players[seat] };

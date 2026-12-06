@@ -649,25 +649,83 @@ function target(f, s, g, screen) {
   }
   c.restore();
 }
+// The rotating panels and stationary highlight are separate cached layers.
+function ballLayer(light) {
+  const layer = document.createElement("canvas");
+  layer.width = layer.height = 160;
+  const g = layer.getContext("2d");
+  g.translate(80, 80);
+  const disc = (r, color) => {
+    g.beginPath();
+    g.arc(0, 0, r, 0, 2 * Math.PI);
+    g.fillStyle = color;
+    g.fill();
+  };
+  if (light) {
+    const shade = g.createRadialGradient(-26, -32, 1, -13, -14, 85);
+    shade.addColorStop(0, "#ffffffd4");
+    shade.addColorStop(0.34, "#ffffff20");
+    shade.addColorStop(0.62, "#ffffff00");
+    shade.addColorStop(1, "#031c548f");
+    disc(65, shade);
+  } else {
+    disc(79, "#ffffff");
+    disc(73, "#102744");
+    disc(65, "#fffefa");
+    g.clip();
+    for (let i = 0; i < 3; i++) {
+      g.rotate((Math.PI * 2) / 3);
+      const panel = new Path2D(
+        "M0 0 Q-12 -45 2 -69 Q56 -64 68 -12 Q31 -26 0 0Z",
+      );
+      g.fillStyle = i === 1 ? "#0454ce" : "#ffbe00";
+      g.fill(panel);
+      g.strokeStyle = "#10315a";
+      g.lineWidth = 2.1;
+      g.stroke(panel);
+      g.strokeStyle = "#10315a99";
+      g.stroke(new Path2D("M0 0 Q16 -41 39 -57"));
+    }
+  }
+  return layer;
+}
+const panels = ballLayer(false),
+  sheen = ballLayer(true);
+function ballRadius(y) {
+  return Math.max(11, scale(y) * 0.205);
+}
 function ball(x, y, z, visual) {
-  const r = scale(y) * 0.175,
+  const r = ballRadius(y),
     [px, py] = visual ?? projected({ x, y, z }, 1);
-  oval(px, Y(y), r * 0.92, r * 0.36, "#71451766");
+  oval(px, Y(y), r * 0.85, r * 0.31, "#593b247a");
   c.save();
   c.translate(px, py);
   c.rotate(x + y);
-  oval(0, 0, r, r, "white");
-  c.clip();
-  for (let j = 0; j < 3; j++) {
-    c.rotate((2 * Math.PI) / 3);
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.quadraticCurveTo(r * 0.9, -r * 0.2, r, -r);
-    c.lineTo(r, r);
-    c.quadraticCurveTo(r * 0.4, 0, 0, 0);
-    c.fillStyle = j === 1 ? "#075cbe" : "#ffbd00";
-    c.fill();
-  }
+  c.drawImage(panels, -r, -r, 2 * r, 2 * r);
+  c.restore();
+  c.drawImage(sheen, px - r, py - r, 2 * r, 2 * r);
+}
+
+function outAlert(x, y) {
+  const small = w < 600 || h < 420;
+  const bw = small ? 76 : 106,
+    bh = small ? 30 : 40;
+  const px = Math.max(bw / 2 + 4, Math.min(w - bw / 2 - 4, x));
+  const py = Math.min(h - bh - 5, y + Math.max(23, unit * 0.5));
+  c.save();
+  c.globalAlpha = 1;
+  c.beginPath();
+  c.roundRect(px - bw / 2, py, bw, bh, 9);
+  c.fillStyle = "#bb092c";
+  c.fill();
+  c.strokeStyle = "white";
+  c.lineWidth = 2.5;
+  c.stroke();
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.font = "900 " + (small ? 19 : 26) + "px Arial";
+  c.fillStyle = "white";
+  c.fillText("! АУТ", px, py + bh * 0.53);
   c.restore();
 }
 function aimMarker(f, s, cursor, strong, selected, playerPos, motion) {
@@ -708,14 +766,7 @@ function aimMarker(f, s, cursor, strong, selected, playerPos, motion) {
   oval(x, y, r * 0.3, r * 0.2, color);
   for (const d of [-1, 1])
     line([x + d * r * 0.75, y, x + d * r * 1.35, y], color, 3);
-  if (out) {
-    c.font = "bold 13px Arial";
-    c.textAlign = "center";
-    c.fillStyle = color;
-    c.fillRect(x - 22, y + 13, 44, 20);
-    c.fillStyle = "white";
-    c.fillText("АУТ", x, y + 28);
-  }
+  if (out) outAlert(X(playerPos.x * s, py), Y(py));
   c.restore();
 }
 
@@ -897,7 +948,7 @@ export function draw(
       const t = f.t - j * 0.014;
       if (t < 0) continue;
       const pos = screen(t),
-        r = scale(b.y * s) * 0.19 * (1 - j / 12);
+        r = ballRadius(b.y * s) * (1 - j / 12);
       oval(...pos, r, r, "rgba(255,91,18," + (1 - j / 12) + ")");
     }
   }

@@ -104,3 +104,41 @@ export function blocker(m, f) {
       )[0] ?? -1
   );
 }
+
+// Only assist an overshoot. A deliberate target on the sand stays exact.
+export function assistAim(raw, match, seat) {
+  const x = Math.abs(raw.x),
+    y = Math.abs(raw.y);
+  if (!outside(raw) || x > 4.85 || y > 8.85) return raw;
+  const target = {
+    x: x > 4 ? Math.sign(raw.x) * 3.94 : raw.x,
+    y: y > 8 ? Math.sign(raw.y) * 7.94 : raw.y,
+  };
+  if (!match.blocks || !match.flight) return target;
+  const from = match.flight;
+  const team = 1 - (seat % 2);
+  const defenders = [team, team + 2]
+    .map((i) => match.players[i])
+    .filter((p) => Math.abs(p.y) <= blockDepth);
+  const clear = (p) =>
+    defenders.every((d) => Math.abs(netX(from, p) - d.x) > blockWidth + 0.04);
+  if (clear(target)) return target;
+  // Search along the same tape, starting with the nearest gap.
+  for (let k = 1; k <= 16; k++) {
+    for (const offset of [-k * 0.1, k * 0.1]) {
+      const p =
+        x > 4
+          ? { x: target.x, y: target.y + offset }
+          : { x: target.x + offset, y: target.y };
+      if (
+        Math.abs(p.y) >= 0.65 &&
+        Math.abs(p.y) <= 7.94 &&
+        p.y * target.y > 0 &&
+        Math.abs(p.x) <= 3.94 &&
+        clear(p)
+      )
+        return p;
+    }
+  }
+  return target;
+}

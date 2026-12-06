@@ -69,9 +69,27 @@ export function kit(i, girl, back) {
     path("M-14 -62 L-9 -64 M14 -62 L9 -64", "#fff", 1.4);
   }
   path("M-12 -55 L-10 -45 M12 -55 L10 -45", trim, 1.1);
+  // Fabric seams, shaded side panels and crest are baked into the portrait.
+  for (const d of [-1, 1]) {
+    g.save();
+    g.scale(d, 1);
+    path("M13 -53 L12 -43 L8 -43 Q11 -47 10 -55Z", "#061f5538");
+    path("M7 -62 L12 -59 M8 -61 L12 -58", trim, 0.85);
+    path("M12 -48 L8 -45 M13 -45 L10 -43", "#ffffff66", 0.65);
+    g.restore();
+  }
+  path("M-9 -59 Q0 -54 9 -59 L8 -61 Q0 -57 -8 -61Z", "#0b224424");
+  path("M-8 -44 Q-3 -42 3 -43 L9 -44", "#ffffff62", 0.8);
+  if (!back) {
+    path("M6 -57 L10 -57 L10 -54 Q8 -51 6 -54Z", trim);
+    path("M7 -56 L9 -56 L8 -54Z", dark);
+  }
   g.textAlign = "center";
   g.fillStyle = "#fff";
   g.font = "900 16px Arial";
+  g.strokeStyle = dark;
+  g.lineWidth = 1.6;
+  g.strokeText(i < 2 ? "1" : "2", 0, -45);
   g.fillText(i < 2 ? "1" : "2", 0, -45);
   for (const d of [-1, 1]) {
     dot(13 * d, -77, 2.7, 3.6, skin);
@@ -136,6 +154,14 @@ export function kit(i, girl, back) {
         mid,
         1.3,
       );
+  }
+  if (girl) {
+    path("M-12 -86 Q-8 -94 2 -94 M-10 -88 Q-5 -93 2 -93", "#ffffff55", 0.85);
+    if (back) path("M-11 -78 Q-4 -71 8 -74 M-6 -71 Q1 -68 8 -72", mid, 0.8);
+  } else {
+    path("M-10 -90 Q-4 -89 1 -95 M3 -90 Q9 -94 12 -91", "#ffffff55", 0.85);
+    if (back)
+      path("M-10 -80 L-6 -76 L-5 -78 M2 -73 L6 -78 L7 -76 L11 -81", mid, 1);
   }
   cache.set(key, canvas);
   return canvas;
