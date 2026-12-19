@@ -68,6 +68,8 @@ export function createGameServer(origin = "https://vb.arena76.top") {
   function startRoom(room) {
     const create = room.watch ? exhibition : newMatch;
     room.match = create(room.easy, room.level, room.blocks);
+    // Only newly created spectator rooms wait. Rematches are explicitly requested.
+    if (room.watch) room.match.paused = true;
     const peers = [...room];
     let last = performance.now(),
       carry = 0;
@@ -140,8 +142,10 @@ export function createGameServer(origin = "https://vb.arena76.top") {
               return;
             }
             if (!isHost(room, ws)) return;
+            if (msg?.type === "start" && !match.started) match.paused = false;
             if (
               msg?.type === "pause" &&
+              match.started &&
               match.phase !== "over" &&
               typeof msg.value === "boolean"
             )

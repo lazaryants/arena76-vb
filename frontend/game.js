@@ -253,6 +253,10 @@ ready.onclick = () => {
     audio ??= new AudioContext();
     audio.resume();
   }
+  if (m?.watch) {
+    if (host && !m.started) send({ type: "start" });
+    return;
+  }
   if (canServe()) {
     pending = null;
     release();
@@ -276,11 +280,13 @@ window.addEventListener("keydown", (e) => {
     !$("dialog[open]")
   ) {
     e.preventDefault();
-    $("#pause").click();
+    if (m.started) $("#pause").click();
+    else ready.click();
     return;
   }
   if (
     e.code === "Space" &&
+    !m?.watch &&
     e.target !== serveChoice &&
     !ready.hidden &&
     !$("dialog[open]")
@@ -828,31 +834,40 @@ $("#pause").onclick = () => {
   );
 };
 function renderWatch() {
+  const waiting = !m.started;
+  ready.hidden = !waiting || !host;
+  ready.textContent = "Начать матч";
+  $("#matchLink").hidden = !waiting;
+  $("#watchStats").hidden = waiting;
   const over = m.phase === "over";
   const hint = $("#hint");
   const f = m.flight;
   hint.hidden = false;
   hint.classList.toggle("live", m.phase === "live" || m.scene?.type === "toss");
-  hint.textContent = m.paused
-    ? "Пауза"
-    : m.phase === "live"
-      ? "Пара " +
-        team(m.last) +
-        " · №" +
-        (m.last < 2 ? 1 : 2) +
-        " · " +
-        (f.serve
-          ? "Подача"
-          : f.block
-            ? "Блок"
-            : f.strong
-              ? "Сильный удар"
-              : m.touches === 0
-                ? "Атака"
-                : m.touches === 1
-                  ? "Приём"
-                  : "Передача")
-      : m.note || "Подаёт пара " + team(m.server);
+  hint.textContent = waiting
+    ? host
+      ? "Пригласите зрителей или начните матч"
+      : "Ведущий скоро начнёт матч"
+    : m.paused
+      ? "Пауза"
+      : m.phase === "live"
+        ? "Пара " +
+          team(m.last) +
+          " · №" +
+          (m.last < 2 ? 1 : 2) +
+          " · " +
+          (f.serve
+            ? "Подача"
+            : f.block
+              ? "Блок"
+              : f.strong
+                ? "Сильный удар"
+                : m.touches === 0
+                  ? "Атака"
+                  : m.touches === 1
+                    ? "Приём"
+                    : "Передача")
+        : m.note || "Подаёт пара " + team(m.server);
   $("#board").classList.toggle(
     "toss",
     m.scene?.type === "toss" && m.server % 2 !== seat % 2,
@@ -861,7 +876,8 @@ function renderWatch() {
     "Уровень · " +
     (m.easy ? "Детский" : ["Любитель", "Опытный", "Профи"][m.level]);
   const view = "Пара " + team(seat) + " внизу";
-  $("#status").textContent = view + " · " + (m.blocks ? "Блок включён" : "Без блока");
+  $("#status").textContent =
+    view + " · " + (m.blocks ? "Блок включён" : "Без блока");
   canvas.setAttribute("aria-label", "Матч роботов. " + view);
   const { rallies, holds, blocks } = m.stats;
   $("#rallies").textContent = rallies;
@@ -869,7 +885,7 @@ function renderWatch() {
     ? holds + " (" + Math.round((100 * holds) / rallies) + "%)"
     : "0";
   $("#blockCount").textContent = blocks;
-  $("#pause").hidden = !host;
+  $("#pause").hidden = !host || waiting;
   $("#pause").disabled = over && !!m.scene;
   $("#pause").textContent = over ? "Реванш" : m.paused ? "Продолжить" : "Пауза";
   if (m.paused) paint();
@@ -1105,6 +1121,8 @@ function connect(room) {
         $("#observation").hidden = false;
         $("#seats").hidden = true;
         $("#looksBtn").hidden = !host;
+        $("#matchLink").value =
+          location.origin + location.pathname + location.search + "#" + id;
         $("#viewers").textContent = data.players + " из 4";
         $("#viewerRole").textContent = host ? "Вы ведущий" : "Вы зритель";
         hud = "";
@@ -1196,6 +1214,7 @@ $("#start").onclick = () => {
   }
   connect();
 };
+$("#matchLink").onclick = (event) => event.target.select();
 $("#invite").onclick = async () => {
   try {
     await navigator.clipboard.writeText(location.href);

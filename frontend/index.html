@@ -82,13 +82,16 @@
           <section id="observation" hidden>
             <h3>Роботы против роботов</h3>
             <p><span id="viewerRole"></span><b>Зрителей <span id="viewers"></span></b></p>
-            <p>Розыгрыши <b id="rallies">0</b></p>
-            <p>Очки на своей подаче <b id="holds">0</b></p>
-            <p>Касания на блоке <b id="blockCount">0</b></p>
+            <div id="watchStats" hidden>
+              <p>Розыгрыши <b id="rallies">0</b></p>
+              <p>Очки на своей подаче <b id="holds">0</b></p>
+              <p>Касания на блоке <b id="blockCount">0</b></p>
+            </div>
             <button id="flipView">Развернуть поле</button>
             <button id="pause">Пауза</button>
           </section>
           <p id="status"></p>
+          <input id="matchLink" aria-label="Ссылка на матч" readonly hidden />
           <button class="primary" id="invite">Скопировать ссылку</button
           ><button id="leave">Выйти из комнаты</button>
         </div>

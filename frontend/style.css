@@ -802,6 +802,15 @@ label.phoneTip {
 }
 
 /* Keep the court and top toolbar independent of the number of modes. */
+#matchLink {
+  width: 100%;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  padding: 11px 9px;
+  color: var(--ink);
+  font: 14px Arial, sans-serif;
+}
+#matchLink:not([hidden]) + #invite { margin-top: 8px; }
 #observation p {
   display: flex;
   justify-content: space-between;

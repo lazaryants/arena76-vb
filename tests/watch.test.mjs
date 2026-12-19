@@ -83,6 +83,17 @@ test(
     assert.equal(guest.host, false);
     assert.equal(guest.watch, true);
     const [a, b] = sockets;
+    b.send(JSON.stringify({ type: "start" }));
+    a.send(JSON.stringify({ type: "pause", value: false }));
+    a.send("ping");
+    await wait(a, (d) => d.pong);
+    const waiting = await wait(a, (d) => d.match);
+    assert.equal(waiting.match.started, false);
+    assert.equal(waiting.match.paused, true);
+    assert.equal(waiting.match.scene, null);
+    assert.deepEqual(waiting.match.score, [0, 0]);
+    a.send(JSON.stringify({ type: "start" }));
+    await wait(b, (d) => d.match?.phase === "live");
     a.send(JSON.stringify({ type: "pause", value: true }));
     const { match } = await wait(b, (d) => d.match?.paused);
     b.send(JSON.stringify({ type: "flipView" }));
