@@ -29,6 +29,10 @@ export function createGameServer(origin = "https://vb.arena76.top") {
       readFileSync(new URL("../frontend/" + name, import.meta.url)),
     ]);
   }
+  files.set("/sand-waves-v2.webp", [
+    "image/webp",
+    readFileSync(new URL("../frontend/sand-waves-v2.webp", import.meta.url)),
+  ]);
   files.set("/", files.get("/index.html"));
   files.set("/health", ["application/json", '{"ok":true,"mode":"beach"}']);
   const server = createServer((req, res) => {
@@ -37,7 +41,7 @@ export function createGameServer(origin = "https://vb.arena76.top") {
       return res.writeHead(404).end();
     res
       .writeHead(200, {
-        "Content-Type": item[0] + "; charset=utf-8",
+        "Content-Type": item[0] === "image/webp" ? item[0] : item[0] + "; charset=utf-8",
         "Cache-Control": "no-store",
       })
       .end(item[1]);

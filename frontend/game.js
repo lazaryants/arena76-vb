@@ -350,6 +350,8 @@ free.onchange = () => {
   send({ type: "free", enabled: free.checked });
 };
 let snapshotTime = 0;
+let pulseUntil = 0, shownChanges = 0;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 let pending,
   local,
   goal,
@@ -386,6 +388,7 @@ function paint() {
     m?.girls ?? preferred,
     showDestination,
     previewServe(),
+    Math.max(0, pulseUntil - performance.now()),
   );
 }
 trace.onchange = paint;
@@ -685,7 +688,7 @@ function tick(now) {
   }
   previous = now;
   paint();
-  if (serving || local || pending || m?.scene)
+  if (serving || local || pending || m?.scene || now < pulseUntil)
     frame = requestAnimationFrame(tick);
 }
 canvas.onpointermove = pointAt;
@@ -991,6 +994,13 @@ function connect(room) {
     if (data.match) {
       seat = data.seat;
       m = data.match;
+      // Wait for the celebration to finish before highlighting the new position.
+      if (m.phase !== "ready" || m.scene) pulseUntil = 0;
+      else if (m.changes !== shownChanges) {
+        if (m.changes > shownChanges && !reducedMotion.matches)
+          pulseUntil = performance.now() + 1200;
+        shownChanges = m.changes;
+      }
       if (serving && !canServe()) serveMode(false);
       snapshotTime = performance.now();
       m.events.forEach(beep);

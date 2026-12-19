@@ -501,7 +501,7 @@ function body(i, girl, back, motion) {
     c.restore();
   }
 }
-function player(x, y, i, me, back, motion, active, girl) {
+function player(x, y, i, me, back, motion, active, girl, label, arrow, pulse) {
   c.save();
   c.translate(X(x, y), Y(y));
   const size = scale(y) / 50;
@@ -513,6 +513,11 @@ function player(x, y, i, me, back, motion, active, girl) {
   if (me || active) {
     c.beginPath();
     c.ellipse(0, 0, 27, 9, 0, 0, Math.PI * 2);
+    if (me) {
+      c.strokeStyle = "#064bb4";
+      c.lineWidth = 6;
+      c.stroke();
+    }
     c.strokeStyle = me ? "white" : "#ffb600";
     c.lineWidth = 3;
     c.stroke();
@@ -521,7 +526,11 @@ function player(x, y, i, me, back, motion, active, girl) {
   else if (motion.cycle != null) {
     c.drawImage(sprite(i, girl, back, motion.cycle), -40, -106, 80, 114);
   } else body(i, girl, back, motion);
-  if (me && !active && motion.mix < 0.1) {
+  if (me && label) {
+    const zoom = Math.max(1, 0.89 / size) * (1.08 - 0.08 * Math.cos(pulse * Math.PI / 300));
+    c.translate(0, -97);
+    c.scale(zoom, zoom);
+    c.translate(0, 97);
     c.fillStyle = "#075ad7";
     c.beginPath();
     c.roundRect(-22, -123, 44, 21, 9);
@@ -531,6 +540,12 @@ function player(x, y, i, me, back, motion, active, girl) {
     c.textAlign = "center";
     c.fillText("Вы", 0, -108);
     line([-5, -103, 5, -103, 0, -97], "#075ad7", 1, true);
+  } else if (me && arrow) {
+    c.translate(0, -100 - (motion.jump ?? 0));
+    const zoom = Math.max(1, 0.85 / size);
+    c.scale(zoom, zoom);
+    line([-12, -12, 12, -12, 0, 2], "white", 1, true);
+    line([-8, -10, 8, -10, 0, -1], "#064bb4", 1, true);
   }
   c.restore();
 }
@@ -984,6 +999,7 @@ export function draw(
   girls = m?.girls ?? [false, true, true, false],
   showDestination = false,
   serveTarget = null,
+  pulse = 0,
 ) {
   const width = canvas.clientWidth,
     height = canvas.clientHeight;
@@ -1088,6 +1104,9 @@ export function draw(
             motions[i],
             f?.receiver === i,
             girls[i],
+            !m || (m.phase === "ready" && !scene),
+            m?.easy && m.phase === "live",
+            pulse,
           );
       });
   }
