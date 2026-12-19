@@ -45,8 +45,16 @@ header {
   box-shadow: 0 8px 22px #0b687c2e;
 }
 nav button {
+  font-size: 13px;
+  padding: 8px 11px;
+  gap: 7px;
+  border-radius: 8px;
   background: #06546955;
   border: 1px solid #ffffff85;
+}
+nav i svg {
+  width: 17px;
+  height: 17px;
 }
 nav button:hover {
   background: #075365aa;
@@ -70,16 +78,18 @@ strong {
   align-items: center;
 }
 nav {
-  height: 72px;
-  gap: 18px;
+  min-height: 63px;
+  gap: 8px;
 }
 strong {
-  font: bold italic 24px Arial;
+  font: bold italic 20px Arial;
   letter-spacing: -1px;
   margin-right: auto;
 }
 strong svg {
-  margin-right: 10px;
+  width: 34px;
+  height: auto;
+  margin-right: 8px;
 }
 .tips i {
   color: var(--primary);
@@ -339,11 +349,11 @@ dialog h3 {
     margin: 14px 0;
   }
   nav {
-    height: 58px;
+    min-height: 51px;
     gap: 5px;
   }
   nav button {
-    font-size: 13px;
+    min-height: 44px;
     padding: 7px clamp(3px, 1.8vw, 7px);
   }
   strong {
@@ -383,7 +393,7 @@ dialog h3 {
 }
 @media (max-height: 770px) and (min-width: 951px) {
   nav {
-    height: 52px;
+    min-height: 51px;
   }
   .top {
     margin: 10px 0;
