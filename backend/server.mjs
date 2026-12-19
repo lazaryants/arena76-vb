@@ -133,8 +133,12 @@ export function createGameServer(origin = "https://vb.arena76.top") {
           } catch {
             return;
           }
-          // Spectators share the near camera, never a playing seat.
+          // In watch rooms seat only selects a camera, never a player.
           if (match.watch) {
+            if (msg?.type === "flipView") {
+              ws.seat ^= 1;
+              return;
+            }
             if (!isHost(room, ws)) return;
             if (
               msg?.type === "pause" &&
@@ -208,8 +212,10 @@ export function createGameServer(origin = "https://vb.arena76.top") {
           if (!room || room.size >= 4)
             return send({ error: room ? "full" : "missing" });
           id = message;
-          if (room.watch) ws.seat = 0;
-          else {
+          if (room.watch) {
+            const nearA = [...room].filter((peer) => peer.seat === 0).length;
+            ws.seat = nearA > room.size - nearA ? 1 : 0;
+          } else {
             const free = [0, 1, 2, 3].filter(
               (i) => ![...room].some((peer) => peer.seat === i),
             );

@@ -70,16 +70,27 @@ test(
       sockets.push(s);
       await once(s, "open");
       s.send(code);
-      return wait(s, (d) => d.id);
+      return wait(s, (d) => d.id || d.error);
     }
     const owner = await join("watch-pro-blocks");
     assert.equal(owner.host, true);
     const guest = await join(owner.id);
+    assert.equal(owner.seat, 0);
+    assert.equal(guest.seat, 1);
+    assert.equal((await join(owner.id)).seat, 0);
+    assert.equal((await join(owner.id)).seat, 1);
+    assert.equal((await join(owner.id)).error, "full");
     assert.equal(guest.host, false);
     assert.equal(guest.watch, true);
     const [a, b] = sockets;
     a.send(JSON.stringify({ type: "pause", value: true }));
     const { match } = await wait(b, (d) => d.match?.paused);
+    b.send(JSON.stringify({ type: "flipView" }));
+    const turned = await wait(b, (d) => d.match && d.seat === 0);
+    assert.deepEqual(turned.match, match);
+    b.send(JSON.stringify({ type: "flipView" }));
+    await wait(b, (d) => d.match && d.seat === 1);
+    assert.equal((await wait(a, (d) => d.match)).seat, 0);
     assert.equal(match.level, 2);
     assert.equal(match.blocks, true);
     for (const msg of [
@@ -96,9 +107,16 @@ test(
     assert.equal(next.match.paused, true);
     assert.deepEqual(next.match.scene, match.scene);
     a.close();
-    await wait(b, (d) => d.host);
+    const promoted = await wait(b, (d) => d.host);
+    assert.equal(promoted.seat, 1);
+    assert.equal(promoted.players, 3);
     b.send(JSON.stringify({ type: "pause", value: false }));
     const live = await wait(b, (d) => d.match?.phase === "live");
     assert.ok(live.match.bots.every(Boolean));
+    for (const s of sockets.slice(2, 4)) s.close();
+    await wait(b, (d) => d.players === 1);
+    b.close();
+    await once(b, "close");
+    assert.equal((await join(owner.id)).error, "missing");
   },
 );

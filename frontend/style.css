@@ -807,6 +807,7 @@ label.phoneTip {
   justify-content: space-between;
   gap: 6px;
 }
+#flipView,
 #pause {
   width: 100%;
   background: #f8e9c5;
@@ -814,7 +815,11 @@ label.phoneTip {
   border: 1px solid var(--edge);
   min-height: 44px;
 }
-#pause:hover { background: #f6dda4; }
+#flipView {
+  background: var(--surface);
+  margin-bottom: 8px;
+}
+#flipView:hover, #pause:hover { background: #f6dda4; }
 .watching .tips > :not(h3, .trace:not(.free)) { display: none; }
 .watching canvas { touch-action: pan-y; }
 @media (min-width: 951px) {

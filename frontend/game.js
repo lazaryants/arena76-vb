@@ -818,6 +818,7 @@ function sync() {
 let key = "",
   hud = "";
 const team = (i) => (i % 2 ? "Б" : "А");
+$("#flipView").onclick = () => send({ type: "flipView" });
 $("#pause").onclick = () => {
   if (!host || !m?.watch) return;
   send(
@@ -831,7 +832,7 @@ function renderWatch() {
   const hint = $("#hint");
   const f = m.flight;
   hint.hidden = false;
-  hint.classList.toggle("live", m.phase === "live");
+  hint.classList.toggle("live", m.phase === "live" || m.scene?.type === "toss");
   hint.textContent = m.paused
     ? "Пауза"
     : m.phase === "live"
@@ -854,13 +855,14 @@ function renderWatch() {
       : m.note || "Подаёт пара " + team(m.server);
   $("#board").classList.toggle(
     "toss",
-    m.scene?.type === "toss" && m.server % 2 === 1,
+    m.scene?.type === "toss" && m.server % 2 !== seat % 2,
   );
   $("#room h2").textContent =
     "Уровень · " +
     (m.easy ? "Детский" : ["Любитель", "Опытный", "Профи"][m.level]);
-  $("#status").textContent =
-    "Пара А внизу · " + (m.blocks ? "Блок включён" : "Без блока");
+  const view = "Пара " + team(seat) + " внизу";
+  $("#status").textContent = view + " · " + (m.blocks ? "Блок включён" : "Без блока");
+  canvas.setAttribute("aria-label", "Матч роботов. " + view);
   const { rallies, holds, blocks } = m.stats;
   $("#rallies").textContent = rallies;
   $("#holds").textContent = rallies
@@ -1103,10 +1105,8 @@ function connect(room) {
         $("#observation").hidden = false;
         $("#seats").hidden = true;
         $("#looksBtn").hidden = !host;
-        $("#arena canvas").setAttribute(
-          "aria-label",
-          "Матч роботов, пара А внизу",
-        );
+        $("#viewers").textContent = data.players + " из 4";
+        $("#viewerRole").textContent = host ? "Вы ведущий" : "Вы зритель";
         hud = "";
       }
       if (initial && !room)
@@ -1184,6 +1184,7 @@ function connect(room) {
       $("#error").textContent =
         "Связь прервана. Обновите страницу для повторного входа.";
     ready.hidden = true;
+    $("#flipView").disabled = $("#pause").disabled = true;
     $("#hint").hidden = false;
     $("#hint").textContent = $("#error").textContent;
   };
