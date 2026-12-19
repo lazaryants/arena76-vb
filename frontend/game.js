@@ -22,6 +22,7 @@ import {
 import { aimPosition, draw, position } from "./court.js";
 const $ = (s) => document.querySelector(s);
 const paths = {
+  watch: "M2 12Q12 -3 22 12Q12 27 2 12ZM9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
   book: "M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21",
   pad: "M7 6H17Q21 6 22 16Q22 22 16 16H8Q2 22 2 16Q3 6 7 6ZM6 11H10M8 9V13M16 12h.2M18 10h.2",
   expand: "M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15",
@@ -46,6 +47,7 @@ function icon(name) {
 document
   .querySelectorAll("[data-icon]")
   .forEach((el) => (el.outerHTML = icon(el.dataset.icon)));
+let host = false;
 let mode = 0,
   ws,
   m,
@@ -59,6 +61,7 @@ const modes = [
   ["vs", "Друг против друга", "У каждого свой робот"],
   ["coop", "Вместе против роботов", "Вы с другом в одной паре"],
   ["all", "Своя компания", "До четырёх игроков"],
+  ["watch", "Роботы против роботов", "Смотреть матч 2 × 2"],
 ];
 modes.forEach(([ic, title, desc], i) => {
   const btn = document.createElement("button");
@@ -66,15 +69,22 @@ modes.forEach(([ic, title, desc], i) => {
     icon(ic) + "<span>" + title + "<small>" + desc + "</small></span>";
   btn.onclick = () => {
     mode = i;
+    paint();
     [...$("#modes").children].forEach((b) =>
       b.setAttribute("aria-pressed", b === btn),
     );
+    document.body.classList.toggle("watching", ic === "watch");
+    $(".tips h3").textContent = ic === "watch" ? "Просмотр" : "Управление";
     $("#start").innerHTML =
-      (i ? "Создать комнату" : "Начать игру") + icon("play");
+      (ic === "watch"
+        ? "Смотреть матч"
+        : i
+          ? "Создать комнату"
+          : "Начать игру") + icon("play");
   };
   $("#modes").append(btn);
 });
-$("#modes button").click();
+
 for (let name of ["help", "rules"])
   $("#" + name + "Btn").onclick = () => $("#" + name).showModal();
 $("#full").onclick = () =>
@@ -88,7 +98,11 @@ $("#full").onclick = () =>
         );
 $("#sound").innerHTML = icon("sound");
 $("#sound").onclick = () => {
-  sound = !sound;
+  if (m?.watch && window.AudioContext && !audio) {
+    audio = new AudioContext();
+    audio.resume();
+    sound = true;
+  } else sound = !sound;
   $("#sound").innerHTML = icon(sound ? "sound" : "mute");
 };
 function gestureSound(event) {
@@ -254,6 +268,18 @@ ready.onclick = () => {
 };
 window.addEventListener("keydown", (e) => {
   if (
+    m?.watch &&
+    host &&
+    e.code === "Space" &&
+    !e.repeat &&
+    e.target === document.body &&
+    !$("dialog[open]")
+  ) {
+    e.preventDefault();
+    $("#pause").click();
+    return;
+  }
+  if (
     e.code === "Space" &&
     e.target !== serveChoice &&
     !ready.hidden &&
@@ -279,8 +305,16 @@ try {
     custom = true;
   }
 } catch {}
+function watching() {
+  return m?.watch ?? modes[mode][0] === "watch";
+}
+function kitLocked(i) {
+  if (!m) return false;
+  if (m.watch) return !host || !m.paused;
+  return m.phase === "live" || (!m.bots[i] && i !== seat);
+}
 function editKit(i, girl) {
-  if (m && (m.phase === "live" || (!m.bots[i] && i !== seat))) return;
+  if (kitLocked(i)) return;
   if (m) send({ type: "kit", seat: i, girl });
   // Keep the local player's own preference in the first slot for new games.
   const slot = i === seat ? 0 : i === 0 ? seat : i;
@@ -320,14 +354,20 @@ function updatePicker() {
     const ctx = portrait.getContext("2d");
     ctx.clearRect(0, 0, 160, 176);
     ctx.drawImage(kit(i, girl, false), 0, -1, 160, 200);
-    const role = i === seat ? "Вы" : !m || m.bots[i] ? "Робот" : "Игрок";
+    const role = watching()
+      ? "Робот"
+      : i === seat
+        ? "Вы"
+        : !m || m.bots[i]
+          ? "Робот"
+          : "Игрок";
     label.textContent = role;
     const sub = document.createElement("small");
     sub.textContent = "Пара " + team(i) + " · №" + (i < 2 ? 1 : 2);
     sub.style.color = i % 2 ? "#b53220" : "#095bbb";
     label.append(sub);
     [...choices.children].forEach((b, j) => {
-      b.disabled = !!m && (m.phase === "live" || (!m.bots[i] && i !== seat));
+      b.disabled = kitLocked(i);
       b.setAttribute("aria-pressed", Boolean(j) === girl);
       b.setAttribute(
         "aria-label",
@@ -350,7 +390,8 @@ free.onchange = () => {
   send({ type: "free", enabled: free.checked });
 };
 let snapshotTime = 0;
-let pulseUntil = 0, shownChanges = 0;
+let pulseUntil = 0,
+  shownChanges = 0;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 let pending,
   local,
@@ -383,12 +424,13 @@ function paint() {
     trace.checked,
     local,
     goal,
-    Math.max(0, performance.now() - snapshotTime) / 1000,
+    m?.paused ? 0 : Math.max(0, performance.now() - snapshotTime) / 1000,
     selected,
     m?.girls ?? preferred,
     showDestination,
     previewServe(),
     Math.max(0, pulseUntil - performance.now()),
+    watching(),
   );
 }
 trace.onchange = paint;
@@ -688,12 +730,16 @@ function tick(now) {
   }
   previous = now;
   paint();
-  if (serving || local || pending || m?.scene || now < pulseUntil)
+  if (
+    !m?.paused &&
+    (serving || local || pending || m?.scene || now < pulseUntil)
+  )
     frame = requestAnimationFrame(tick);
 }
 canvas.onpointermove = pointAt;
 let lastTap = -Infinity;
 canvas.onpointerdown = (e) => {
+  if (m?.watch) return;
   if (e.button === 0) {
     pointAt(e);
     flush();
@@ -703,6 +749,10 @@ canvas.onpointerdown = (e) => {
   }
 };
 function sync() {
+  if (m.watch) {
+    if (!frame && !m.paused) frame = requestAnimationFrame(tick);
+    return;
+  }
   const active = !!(
     m.phase === "live" &&
     m.flight.receiver === seat &&
@@ -768,16 +818,74 @@ function sync() {
 let key = "",
   hud = "";
 const team = (i) => (i % 2 ? "Б" : "А");
+$("#pause").onclick = () => {
+  if (!host || !m?.watch) return;
+  send(
+    m.phase === "over"
+      ? { type: "rematch" }
+      : { type: "pause", value: !m.paused },
+  );
+};
+function renderWatch() {
+  const over = m.phase === "over";
+  const hint = $("#hint");
+  const f = m.flight;
+  hint.hidden = false;
+  hint.classList.toggle("live", m.phase === "live");
+  hint.textContent = m.paused
+    ? "Пауза"
+    : m.phase === "live"
+      ? "Пара " +
+        team(m.last) +
+        " · №" +
+        (m.last < 2 ? 1 : 2) +
+        " · " +
+        (f.serve
+          ? "Подача"
+          : f.block
+            ? "Блок"
+            : f.strong
+              ? "Сильный удар"
+              : m.touches === 0
+                ? "Атака"
+                : m.touches === 1
+                  ? "Приём"
+                  : "Передача")
+      : m.note || "Подаёт пара " + team(m.server);
+  $("#board").classList.toggle(
+    "toss",
+    m.scene?.type === "toss" && m.server % 2 === 1,
+  );
+  $("#room h2").textContent =
+    "Уровень · " +
+    (m.easy ? "Детский" : ["Любитель", "Опытный", "Профи"][m.level]);
+  $("#status").textContent =
+    "Пара А внизу · " + (m.blocks ? "Блок включён" : "Без блока");
+  const { rallies, holds, blocks } = m.stats;
+  $("#rallies").textContent = rallies;
+  $("#holds").textContent = rallies
+    ? holds + " (" + Math.round((100 * holds) / rallies) + "%)"
+    : "0";
+  $("#blockCount").textContent = blocks;
+  $("#pause").hidden = !host;
+  $("#pause").disabled = over && !!m.scene;
+  $("#pause").textContent = over ? "Реванш" : m.paused ? "Продолжить" : "Пауза";
+  if (m.paused) paint();
+  else sync();
+}
 function render() {
-  $("#looksBtn").disabled = m.phase === "live" || !!m.scene;
+  $("#looksBtn").disabled = m.watch
+    ? !m.paused
+    : m.phase === "live" || !!m.scene;
   if (picker.open) {
-    if (m.phase === "live") picker.close();
+    if ($("#looksBtn").disabled) picker.close();
     else updatePicker();
   }
   $("#a").textContent = m.score[0];
   $("#b").textContent = m.score[1];
   $("#set").textContent =
     Math.min(3, m.sets[0] + m.sets[1] + 1) + " партия · " + m.sets.join(":");
+  if (m.watch) return renderWatch();
   ready.hidden = !!serving || !!m.scene || m.phase === "live" || m.bots[seat];
   $("#board").classList.toggle(
     "toss",
@@ -964,7 +1072,11 @@ function connect(room) {
   ws.onopen = () =>
     ws.send(
       room ||
-        (mode === 2 ? "coop" : "doubles") +
+        (modes[mode][0] === "watch"
+          ? "watch"
+          : mode === 2
+            ? "coop"
+            : "doubles") +
           (level.value === "normal" ? "" : "-" + level.value) +
           (blocks.checked ? "-blocks" : ""),
     );
@@ -980,22 +1092,40 @@ function connect(room) {
     }
     if (data.id) {
       id = data.id;
+      host = data.host;
+      if (data.watch) {
+        if (initial && room) {
+          sound = false;
+          $("#sound").innerHTML = icon("mute");
+        }
+        document.body.classList.add("watching");
+        $(".tips h3").textContent = "Просмотр";
+        $("#observation").hidden = false;
+        $("#seats").hidden = true;
+        $("#looksBtn").hidden = !host;
+        $("#arena canvas").setAttribute(
+          "aria-label",
+          "Матч роботов, пара А внизу",
+        );
+        hud = "";
+      }
       if (initial && !room)
         preferred.forEach((girl, i) => send({ type: "kit", seat: i, girl }));
-      if (initial && room && custom)
+      if (initial && room && custom && !data.watch)
         send({ type: "kit", seat: data.seat, girl: preferred[0] });
       initial = false;
       history.replaceState(null, "", "#" + id);
       $("#setup").hidden = true;
       $("#room").hidden = false;
-      pad.hidden = false;
-      if (pad.offsetHeight) $("#arena").scrollIntoView({ block: "nearest" });
+      pad.hidden = !!data.watch;
+      if (pad.offsetHeight || (data.watch && innerWidth <= 950))
+        $("#arena").scrollIntoView({ block: "nearest" });
     }
     if (data.match) {
       seat = data.seat;
       m = data.match;
       // Wait for the celebration to finish before highlighting the new position.
-      if (m.phase !== "ready" || m.scene) pulseUntil = 0;
+      if (m.watch || m.phase !== "ready" || m.scene) pulseUntil = 0;
       else if (m.changes !== shownChanges) {
         if (m.changes > shownChanges && !reducedMotion.matches)
           pulseUntil = performance.now() + 1200;
@@ -1007,6 +1137,9 @@ function connect(room) {
       const next = JSON.stringify([
         seat,
         m.phase,
+        m.paused,
+        m.last,
+        m.flight?.serve,
         m.scene?.type,
         m.girls,
         m.score,
@@ -1030,7 +1163,7 @@ function connect(room) {
         m.blocks && m.flight && m.ball.y * m.flight.y < 0,
         m.blocks && Math.abs(m.players[seat].y) <= blockDepth,
         m.touches,
-        guide(m, seat),
+        !m.watch && guide(m, seat),
       ]);
       if (next !== hud) {
         hud = next;
@@ -1055,7 +1188,13 @@ function connect(room) {
     $("#hint").textContent = $("#error").textContent;
   };
 }
-$("#start").onclick = () => connect();
+$("#start").onclick = () => {
+  if (modes[mode][0] === "watch" && window.AudioContext) {
+    audio ??= new AudioContext();
+    audio.resume();
+  }
+  connect();
+};
 $("#invite").onclick = async () => {
   try {
     await navigator.clipboard.writeText(location.href);
@@ -1069,5 +1208,6 @@ $("#leave").onclick = () => {
   history.replaceState(null, "", "/");
   location.reload();
 };
+$("#modes button").click();
 new ResizeObserver(paint).observe(canvas);
 if (/^#[a-f0-9]{24}$/.test(location.hash)) connect(location.hash.slice(1));

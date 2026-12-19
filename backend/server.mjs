@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { newMatch, input, step, changeSeat } from "./match.mjs";
+import { exhibition, newMatch, input, step, changeSeat } from "./match.mjs";
 import { WebSocketServer } from "ws";
 
 export function createGameServer(origin = "https://vb.arena76.top") {
@@ -41,23 +41,33 @@ export function createGameServer(origin = "https://vb.arena76.top") {
       return res.writeHead(404).end();
     res
       .writeHead(200, {
-        "Content-Type": item[0] === "image/webp" ? item[0] : item[0] + "; charset=utf-8",
+        "Content-Type":
+          item[0] === "image/webp" ? item[0] : item[0] + "; charset=utf-8",
         "Cache-Control": "no-store",
       })
       .end(item[1]);
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 512 });
   const rooms = new Map();
+  function isHost(room, peer) {
+    return room.watch && room.values().next().value === peer;
+  }
   function notify(room) {
     for (const peer of room) {
       if (peer.readyState !== 1) continue;
-      const info = { id: room.id, players: room.size };
+      const info = {
+        id: room.id,
+        players: room.size,
+        watch: room.watch,
+        host: isHost(room, peer),
+      };
       Object.assign(info, { doubles: true, seat: peer.seat });
       peer.send(JSON.stringify(info));
     }
   }
   function startRoom(room) {
-    const match = (room.match = newMatch(room.easy, room.level, room.blocks));
+    const create = room.watch ? exhibition : newMatch;
+    room.match = create(room.easy, room.level, room.blocks);
     const peers = [...room];
     let last = performance.now(),
       carry = 0;
@@ -65,6 +75,7 @@ export function createGameServer(origin = "https://vb.arena76.top") {
       peer.seat = seat;
     });
     room.timer = setInterval(() => {
+      const match = room.match;
       const now = performance.now();
       carry += Math.min(0.1, (now - last) / 1000);
       last = now;
@@ -72,7 +83,11 @@ export function createGameServer(origin = "https://vb.arena76.top") {
         step(match, 1 / 120);
         carry -= 1 / 120;
       }
-      if (match.phase !== "live" && match.scene?.type !== "toss") {
+      if (
+        !room.watch &&
+        match.phase !== "live" &&
+        match.scene?.type !== "toss"
+      ) {
         for (const peer of room) {
           if (match.bots[peer.seat]) changeSeat(match, peer.seat, false);
         }
@@ -109,12 +124,41 @@ export function createGameServer(origin = "https://vb.arena76.top") {
         const message = data.toString();
         if (message === "ping") return send({ pong: true });
         if (id) {
-          const match = rooms.get(id)?.match;
+          const room = rooms.get(id);
+          const match = room?.match;
           if (!match) return;
           let msg;
           try {
             msg = JSON.parse(message);
           } catch {
+            return;
+          }
+          // Spectators share the near camera, never a playing seat.
+          if (match.watch) {
+            if (!isHost(room, ws)) return;
+            if (
+              msg?.type === "pause" &&
+              match.phase !== "over" &&
+              typeof msg.value === "boolean"
+            )
+              match.paused = msg.value;
+            if (
+              msg?.type === "rematch" &&
+              match.phase === "over" &&
+              !match.scene
+            ) {
+              room.match = exhibition(match.easy, match.level, match.blocks);
+              room.match.girls = match.girls;
+            }
+            if (
+              msg?.type === "kit" &&
+              (match.paused || match.stats.rallies === 0) &&
+              Number.isInteger(msg.seat) &&
+              msg.seat >= 0 &&
+              msg.seat < 4 &&
+              typeof msg.girl === "boolean"
+            )
+              match.girls[msg.seat] = msg.girl;
             return;
           }
           if (msg?.type === "seat") {
@@ -135,7 +179,7 @@ export function createGameServer(origin = "https://vb.arena76.top") {
               changeSeat(match, ws.seat, true);
               ws.seat = seat;
               changeSeat(match, seat, false);
-              notify(rooms.get(id));
+              notify(room);
             }
             return;
           }
@@ -143,11 +187,14 @@ export function createGameServer(origin = "https://vb.arena76.top") {
           return;
         }
         const create =
-          /^(doubles|coop)(?:-(easy|advanced|pro))?(-blocks)?$/.exec(message);
+          /^(doubles|coop|watch)(?:-(easy|advanced|pro))?(-blocks)?$/.exec(
+            message,
+          );
         if (create) {
           id = randomBytes(12).toString("hex");
           const room = new Set([ws]);
           room.id = id;
+          room.watch = create[1] === "watch";
           room.coop = message.startsWith("coop");
           room.easy = create[2] === "easy";
           room.level =
@@ -161,7 +208,8 @@ export function createGameServer(origin = "https://vb.arena76.top") {
           if (!room || room.size >= 4)
             return send({ error: room ? "full" : "missing" });
           id = message;
-          {
+          if (room.watch) ws.seat = 0;
+          else {
             const free = [0, 1, 2, 3].filter(
               (i) => ![...room].some((peer) => peer.seat === i),
             );
@@ -188,7 +236,7 @@ export function createGameServer(origin = "https://vb.arena76.top") {
         if (!room) return;
         room.delete(ws);
         if (room.size) {
-          changeSeat(room.match, ws.seat, true);
+          if (!room.watch) changeSeat(room.match, ws.seat, true);
         } else {
           clearInterval(room.timer);
           room.match = null;

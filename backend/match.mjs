@@ -52,6 +52,16 @@ export function newMatch(
   reset(m);
   return m;
 }
+export function exhibition(easy, level, blocks) {
+  const m = newMatch(easy, level, blocks, [true, true, true, true]);
+  m.watch = true;
+  m.paused = false;
+  m.first = Math.random() < 0.5 ? 0 : 1;
+  m.server = m.first;
+  m.stats = { rallies: 0, holds: 0, blocks: 0 };
+  reset(m);
+  return m;
+}
 // Never serialize a pending serve in the shared WebSocket snapshot.
 const serves = new WeakMap();
 // Sample once per rally. Two independent draws keep most starts near
@@ -168,6 +178,10 @@ export function input(m, i, msg) {
   if (msg.type === "power" && m.phase === "live") arm(m, i);
 }
 export function point(m, team, reason) {
+  if (m.watch) {
+    m.stats.rallies++;
+    if (m.server % 2 === team) m.stats.holds++;
+  }
   m.scene = {
     type: "point",
     t: 0,
@@ -201,7 +215,7 @@ export function point(m, team, reason) {
     m.flank = drawFlanks();
     m.score = [0, 0];
     m.order = [0, 1];
-    m.server = (m.sets[0] + m.sets[1]) % 2;
+    m.server = ((m.first ?? 0) + m.sets[0] + m.sets[1]) % 2;
   } else if ((m.score[0] + m.score[1]) % (third ? 5 : 7) === 0) {
     m.changes++;
     m.flank = m.flank.map((x) => -x);
@@ -393,6 +407,7 @@ function block(m, i, f) {
   m.last = i;
   m.touches = back ? 0 : 1;
   m.power = [];
+  if (m.watch) m.stats.blocks++;
   m.events.push("block");
   const from = { x: net.x, y: (back ? -s : s) * 0.001, z: net.z };
   m.ball = { ...from };
@@ -463,6 +478,7 @@ function hit(m, i, serve = false) {
 }
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export function step(m, dt) {
+  if (m.paused) return;
   if (m.scene) {
     const scene = m.scene,
       prev = scene.t;

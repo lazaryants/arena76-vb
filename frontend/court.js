@@ -932,7 +932,7 @@ function blockBands(m, f, seat, players, s, selected, goal) {
   if (!pass && !shot) return;
   const team = pass ? 1 - (f.receiver % 2) : Number(f.y < 0);
   const ours = team === seat % 2;
-  const aiming = pass && f.receiver === seat;
+  const aiming = !m.watch && pass && f.receiver === seat;
   const aim = aiming
     ? (selected ??
       f.lock ??
@@ -1000,6 +1000,7 @@ export function draw(
   showDestination = false,
   serveTarget = null,
   pulse = 0,
+  watching = false,
 ) {
   const width = canvas.clientWidth,
     height = canvas.clientHeight;
@@ -1022,7 +1023,7 @@ export function draw(
     flight && m.phase === "live"
       ? { ...flight, t: flight.t + Math.min(0.025, elapsed) }
       : flight;
-  const g = guide(m, seat);
+  const g = m?.watch ? null : guide(m, seat);
   const ps = m?.players || [
     { x: -1.9, y: 5.9 },
     { x: -1.85, y: -5.2 },
@@ -1099,7 +1100,7 @@ export function draw(
             x * s,
             y * s,
             i,
-            seat === i,
+            !watching && seat === i,
             near,
             motions[i],
             f?.receiver === i,

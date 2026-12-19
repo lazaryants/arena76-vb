@@ -800,3 +800,24 @@ label.phoneTip {
   background: linear-gradient(90deg, #58dcff, #ffda44, #ff642e);
   background-size: 190px 100%;
 }
+
+/* Keep the court and top toolbar independent of the number of modes. */
+#observation p {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+#pause {
+  width: 100%;
+  background: #f8e9c5;
+  color: var(--deep);
+  border: 1px solid var(--edge);
+  min-height: 44px;
+}
+#pause:hover { background: #f6dda4; }
+.watching .tips > :not(h3, .trace:not(.free)) { display: none; }
+.watching canvas { touch-action: pan-y; }
+@media (min-width: 951px) {
+  #setup #modes { gap: 7px; }
+  #setup #modes button { padding-block: 7px; }
+}

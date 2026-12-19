@@ -96,6 +96,17 @@ export function botServe(m, i) {
   const power = partner ? 0.12 + tier * 0.1 : [0.05, 0.24, 0.54, 0.78][tier];
   const radius = partner ? 0.45 : [0.75, 1.05, 0.83, 0.65][tier];
   const risk = partner ? 0.11 : [0.17, 0.46, 0.36, 0.29][tier];
+  // With two robot pairs, vary the serve between a safe zone and a deep corner.
+  if (m.watch && Math.random() < [0.28, 0.29, 0.4, 0.69][tier]) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const depth = 7.6 - radius * 0.55;
+    return {
+      x: side * (3.75 - radius * 0.6),
+      y: i % 2 ? depth : -depth,
+      radius,
+      power,
+    };
+  }
   let x = (Math.random() - 0.5) * 5.6,
     depth = 4 + Math.random() * 2.6;
   if (Math.random() < risk) {
