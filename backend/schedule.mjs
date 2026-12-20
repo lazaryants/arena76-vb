@@ -18,7 +18,10 @@ export function select(state, files, defaults, day = today()) {
     const own = get(false);
     if (own.length) return own;
     if (legacy?.length) return legacy;
-    if (state[kind] === "partner") return get(true);
+    if (state[kind] === "partner") {
+      const partners = get(true);
+      return partners.length ? partners : fallback;
+    }
     if (state[kind] === "arena") return fallback;
     return [];
   }

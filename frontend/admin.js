@@ -25,6 +25,7 @@ async function request(action) {
     if (!response.ok) throw Error(response.status === 409 ? "Расписание изменилось. Обновите страницу." :
       "Не удалось выполнить запрос. Проверьте данные и доступ к серверу.");
     state = await response.json();
+    updateLiveStatus();
     render();
     if (action) message("Сохранено. Эфир обновится в течение 30 секунд.");
     return true;
@@ -165,3 +166,17 @@ setupSources((title, image) => {
   editor.scrollIntoView({block:"center"});
   message("Черновик партнёра. Проверьте материал, задайте даты и разрешите показ перед сохранением.");
 });
+
+async function updateLiveStatus() {
+  const line = $("#liveStatus");
+  try {
+    const response = await fetch("/tv-media/playlist");
+    if (!response.ok) throw Error();
+    const {images, news, builtins} = await response.json();
+    const banners = images.length ? images.length + " шт." : builtins ? "встроенные Арена76" : "нет";
+    line.textContent = "Рабочий эфир · Баннеры — " + banners + " · Сообщений в строке — " + news.length;
+  } catch {
+    line.textContent = "Не удалось проверить материалы рабочего эфира.";
+  }
+}
+setInterval(updateLiveStatus, 30000);

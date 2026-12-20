@@ -7,9 +7,10 @@
 <link rel="stylesheet" href="/admin.css">
 </head>
 <body>
-<header><nav><b>☀ АРЕНА<span>76</span> ТВ</b><a href="/tv?to=11" target="_blank" rel="noopener">Открыть эфир ↗</a></nav></header>
+<header><nav><b>☀ АРЕНА<span>76</span> ТВ</b><a href="/tv?to=11" target="_blank" rel="noopener">Рабочий эфир ↗</a></nav></header>
 <main>
 <h1>Объявления</h1>
+<p id="liveStatus"></p>
 <p id="today">Загрузка расписания…</p>
 <section id="networks">
 <h2>Рекламные сети и партнёры</h2>
@@ -32,7 +33,7 @@
 </div>
 <p id="guide">Два вымышленных рекламодателя. Примеры появятся в отдельном матче без изменений рабочего эфира.</p>
 <div id="training" hidden>
-<div class="buttons"><b>Учебный матч</b><button id="disconnect" class="light">Отключить демо</button></div>
+<div class="buttons"><b>Учебный матч</b><button id="fullDemo">Демо на весь экран</button><button id="disconnect" class="light">Отключить демо</button></div>
 <div class="buttons">
 <label class="check"><input type="checkbox" id="own">Есть свои объявления</label>
 <label class="check"><input type="checkbox" id="showBanners" checked>Баннеры партнёров</label>
@@ -66,7 +67,7 @@
 <h2>Когда нет своих объявлений</h2>
 <form id="settings">
 <div class="dates"><label>Бегущая строка<select name="text"></select></label><label>Баннеры<select name="banner"></select></label></div>
-<p>Резерв показывается только при отсутствии своих материалов этого формата. Если у партнёров тоже нет активных объявлений, место остаётся свободным.</p>
+<p>Резерв показывается только при отсутствии своих материалов этого формата. Если резерв партнёров пуст, показываем встроенные материалы Арены76. Чтобы оставить место пустым, выберите «Не показывать».</p>
 <button>Применить</button>
 </form>
 <details><summary>Как подготовить материалы партнёра</summary>

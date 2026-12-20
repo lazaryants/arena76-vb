@@ -48,6 +48,14 @@ export function setupSources(draft) {
       event.data?.type === "training-ready") update();
   });
   training.onchange = update;
+  $("fullDemo").onclick = async () => {
+    if (!frame) return;
+    try {
+      await frame.requestFullscreen();
+    } catch {
+      guide.textContent = "Браузер не разрешил полный экран. Откройте панель в отдельном окне и попробуйте снова.";
+    }
+  };
   function reset() {
     generation++;
     frame?.remove();
@@ -112,7 +120,7 @@ export function setupSources(draft) {
       training.hidden = false;
       $("own").checked = false;
       $("showText").checked = $("showBanners").checked = true;
-      guide.textContent = "Подключён учебный источник. Переключайте наличие своих объявлений и форматы резерва. Настройки ниже и рабочий эфир не меняются.";
+      guide.textContent = "Подключён учебный источник. Переключайте наличие своих объявлений и форматы резерва. «Демо на весь экран» развернёт этот матч. «Рабочий эфир» откроет другую игру по сохранённому расписанию.";
       frame = document.createElement("iframe");
       frame.title = "Учебный матч с рекламой партнёров";
       frame.src = "/tv?training=1&auto=1&voice=0&to=11";

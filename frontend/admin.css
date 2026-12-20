@@ -41,3 +41,6 @@ output{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:14
 #what {font-weight:650;color:#00617b}
 #external {padding:10px 0}
 #catalog .row {margin-top:10px}
+
+#liveStatus {font-weight:650;color:#005769;margin-bottom:4px}
+#screen iframe:fullscreen {width:100vw;height:100vh;border-radius:0;background:#071928}

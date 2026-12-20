@@ -54,3 +54,16 @@ test("Панель требует пароль, проверяет источн�
   assert.equal((await post({version:2,action:"delete",id:saved.items[0].id})).status,200);
   assert.deepEqual(await playlist(),{images:[],builtins:false,news:[]});
 });
+
+test("Пустой резерв возвращает материалы Арены76, отключённый остаётся пустым", () => {
+  const state = { text:"partner", banner:"partner", items:[] };
+  const files = {images:[],news:null};
+  const check = () => select(state,files,["Арена76"],"2026-12-25");
+  assert.deepEqual(check(),{images:[],builtins:true,news:["Арена76"]});
+  state.items = [{...text,partner:true},{...text,partner:true,kind:"banner",file:"expired.webp"}];
+  assert.deepEqual(check(),{images:[],builtins:true,news:["Арена76"]});
+  state.items[0].until = "";
+  assert.deepEqual(check(),{images:[],builtins:true,news:["Свои"]});
+  state.text = state.banner = "off";
+  assert.deepEqual(check(),{images:[],builtins:false,news:[]});
+});
