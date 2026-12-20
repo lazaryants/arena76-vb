@@ -816,6 +816,28 @@ label.phoneTip {
   justify-content: space-between;
   gap: 6px;
 }
+#watchStats table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0 0 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#watchStats :is(th, td) {
+  padding: 6px 2px;
+  text-align: center;
+  border-bottom: 1px solid var(--edge);
+}
+#watchStats th:first-child { text-align: left; }
+#watchStats tbody th { font-weight: normal; }
+#watchStats tr > :nth-child(2) { color: #0751a5; background: #0061cf0d; }
+#watchStats tr > :nth-child(3) { color: #aa2d1c; background: #e5361b0d; }
+#watchStats td { width: 28%; white-space: nowrap; font-weight: bold; }
+#watchStats tbody tr:first-child td { font-size: 17px; }
+@media (max-width: 370px) {
+  #watchStats table { font-size: 12px; }
+  .watching aside { padding-inline: 12px; }
+}
 #flipView,
 #pause {
   width: 100%;

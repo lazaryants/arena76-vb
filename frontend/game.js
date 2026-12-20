@@ -833,6 +833,36 @@ $("#pause").onclick = () => {
       : { type: "pause", value: !m.paused },
   );
 };
+let statsKey = "";
+function renderStats({ rallies, blocks, teams }) {
+  // Only points and block touches change the counters. Camera flips do not.
+  const key = rallies + "/" + blocks;
+  if (statsKey === key) return;
+  statsKey = key;
+  $("#rallies").textContent = rallies;
+  const rate = (wins, total) =>
+    total ? wins + " (" + Math.round(100 * wins / total) + "%)" : "—";
+  const rows = [
+    ["Очки", (t) => t.points],
+    ["Подачи", (t) => t.serves],
+    ["На подаче", (t) => rate(t.holds, t.serves)],
+    ["На приёме", (t) => rate(t.points - t.holds, rallies - t.serves)],
+    ["Эйсы", (t) => t.aces],
+    ["Ошибки подачи", (t) => t.faults],
+    ["Касания блока", (t) => t.blocks],
+    ["Очки блоком", (t) => t.kills],
+  ];
+  const body = $("#teamStats");
+  body.replaceChildren();
+  for (const [label, value] of rows) {
+    const row = body.insertRow();
+    const title = document.createElement("th");
+    title.scope = "row";
+    title.textContent = label;
+    row.append(title);
+    for (const t of teams) row.insertCell().textContent = value(t);
+  }
+}
 function renderWatch() {
   const waiting = !m.started;
   ready.hidden = !waiting || !host;
@@ -879,12 +909,7 @@ function renderWatch() {
   $("#status").textContent =
     view + " · " + (m.blocks ? "Блок включён" : "Без блока");
   canvas.setAttribute("aria-label", "Матч роботов. " + view);
-  const { rallies, holds, blocks } = m.stats;
-  $("#rallies").textContent = rallies;
-  $("#holds").textContent = rallies
-    ? holds + " (" + Math.round((100 * holds) / rallies) + "%)"
-    : "0";
-  $("#blockCount").textContent = blocks;
+  if (!waiting) renderStats(m.stats);
   $("#pause").hidden = !host || waiting;
   $("#pause").disabled = over && !!m.scene;
   $("#pause").textContent = over ? "Реванш" : m.paused ? "Продолжить" : "Пауза";

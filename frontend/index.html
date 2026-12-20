@@ -83,9 +83,15 @@
             <h3>Роботы против роботов</h3>
             <p><span id="viewerRole"></span><b>Зрителей <span id="viewers"></span></b></p>
             <div id="watchStats" hidden>
-              <p>Розыгрыши <b id="rallies">0</b></p>
-              <p>Очки на своей подаче <b id="holds">0</b></p>
-              <p>Касания на блоке <b id="blockCount">0</b></p>
+              <p>Всего розыгрышей <b id="rallies">0</b></p>
+              <table aria-label="Статистика пар за матч">
+                <thead><tr>
+                  <th scope="col">За матч</th>
+                  <th scope="col">А · Синие</th>
+                  <th scope="col">Б · Красные</th>
+                </tr></thead>
+                <tbody id="teamStats"></tbody>
+              </table>
             </div>
             <button id="flipView">Развернуть поле</button>
             <button id="pause">Пауза</button>

@@ -58,7 +58,12 @@ export function exhibition(easy, level, blocks) {
   m.paused = false;
   m.first = Math.random() < 0.5 ? 0 : 1;
   m.server = m.first;
-  m.stats = { rallies: 0, holds: 0, blocks: 0 };
+  m.stats = {
+    rallies: 0, holds: 0, blocks: 0,
+    teams: Array.from({ length: 2 }, () => ({
+      points: 0, serves: 0, holds: 0, aces: 0, faults: 0, blocks: 0, kills: 0,
+    })),
+  };
   reset(m);
   return m;
 }
@@ -180,7 +185,18 @@ export function input(m, i, msg) {
 export function point(m, team, reason) {
   if (m.watch) {
     m.stats.rallies++;
-    if (m.server % 2 === team) m.stats.holds++;
+    // Credit the completed rally before service changes or a new set starts.
+    const serving = m.server % 2;
+    const server = m.stats.teams[serving];
+    const winner = m.stats.teams[team];
+    server.serves++;
+    winner.points++;
+    if (serving === team) {
+      m.stats.holds++;
+      server.holds++;
+      if (m.flight?.serve) server.aces++;
+    } else if (m.flight?.serve) server.faults++;
+    if (m.flight?.block && m.last % 2 === team) winner.kills++;
   }
   m.scene = {
     type: "point",
@@ -407,7 +423,10 @@ function block(m, i, f) {
   m.last = i;
   m.touches = back ? 0 : 1;
   m.power = [];
-  if (m.watch) m.stats.blocks++;
+  if (m.watch) {
+    m.stats.blocks++;
+    m.stats.teams[i % 2].blocks++;
+  }
   m.events.push("block");
   const from = { x: net.x, y: (back ? -s : s) * 0.001, z: net.z };
   m.ball = { ...from };

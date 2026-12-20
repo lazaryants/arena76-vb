@@ -28,7 +28,37 @@ test("Две равные пары играют без команд челове
   assert.equal(m.phase, "over");
   assert.ok(m.sets.includes(2));
   assert.ok(rallies >= 42);
-  assert.deepEqual(m.stats, { rallies, holds, blocks });
+  const { teams, ...totals } = m.stats;
+  assert.deepEqual(totals, { rallies, holds, blocks });
+  const sum = (key) => teams[0][key] + teams[1][key];
+  assert.equal(sum("points"), rallies);
+  assert.equal(sum("serves"), rallies);
+  assert.equal(sum("holds"), holds);
+  assert.equal(sum("blocks"), blocks);
+  for (const t of teams) {
+    assert.ok(t.aces <= t.holds && t.holds <= t.serves);
+    assert.ok(t.kills <= t.blocks);
+    assert.ok(t.faults <= t.serves - t.holds);
+    assert.ok(t.points - t.holds <= rallies - t.serves);
+  }
+});
+test("Статистика пары учитывает подачу до перехода и только решающий блок", () => {
+  const m = exhibition(false, 2, true);
+  m.server = 2;
+  m.flight = { serve: true };
+  point(m, 0, "Мяч на песке");
+  m.flight = { serve: true };
+  point(m, 1, "Аут");
+  assert.equal(m.server % 2, 1);
+  m.last = 2;
+  m.flight = { block: true };
+  point(m, 0, "Мяч на песке");
+  m.last = 3;
+  m.flight = { block: true };
+  point(m, 0, "Аут");
+  const [a, b] = m.stats.teams;
+  assert.deepEqual([a.points, a.serves, a.holds, a.aces, a.faults, a.kills], [3, 3, 2, 1, 1, 1]);
+  assert.deepEqual([b.points, b.serves, b.holds, b.aces, b.faults, b.kills], [1, 1, 0, 0, 0, 0]);
 });
 test("Подача во второй партии у другой пары", () => {
   const m = exhibition(true, 0, false);
@@ -36,6 +66,8 @@ test("Подача во второй партии у другой пары", () 
   m.score = [20, 10];
   point(m, 0, "");
   assert.equal(m.server, 1 - initial);
+  assert.equal(m.stats.teams[0].points, 1);
+  assert.equal(m.stats.teams[initial].serves, 1);
   assert.deepEqual(m.score, [0, 0]);
 });
 test(
