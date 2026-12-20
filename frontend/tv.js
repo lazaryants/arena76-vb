@@ -1,3 +1,4 @@
+import { startPromos } from "./promos.mjs";
 import { draw } from "./court.js";
 import { playEffect } from "./sound.mjs";
 import { commentator } from "./commentary.mjs";
@@ -11,6 +12,7 @@ const lines = [...document.querySelectorAll(".line")];
 const teams = lines.map(row => row.firstElementChild.textContent);
 const button = $("button");
 const keepScreen = screenControl(document.createElement("input"), document.createElement("span"));
+let stopPromos;
 let audio, sound = true, started = false, disconnected = false;
 let m, lastSnapshot, lastDraw = -Infinity, scoreKey, interval, pendingBreak = false;
 const voiceMode = { value: "full" };
@@ -140,6 +142,7 @@ function start() {
     if (disconnected) return;
     $("#shade").hidden = true;
     $("#score").hidden = false;
+    stopPromos = startPromos();
     send("start");
   }, 3000);
 }
@@ -177,6 +180,7 @@ socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + l
 socket.onopen = () => socket.send(options.request);
 socket.onmessage = receive;
 socket.onclose = () => {
+  stopPromos?.();
   if (m?.phase === "over" && !m.scene) return;
   disconnected = true;
   clearTimeout(interval);

@@ -1,3 +1,4 @@
+import { media } from "./media.mjs";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -5,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { exhibition, newMatch, input, step, changeSeat } from "./match.mjs";
 import { WebSocketServer } from "ws";
 
-export function createGameServer(origin = "https://vb.arena76.top") {
+export function createGameServer(origin = "https://vb.arena76.top", mediaDir = "/opt/arena76-vb-tv") {
   const files = new Map();
   for (const name of [
     "index.html",
@@ -13,6 +14,7 @@ export function createGameServer(origin = "https://vb.arena76.top") {
     "tv.html",
     "tv.css",
     "tv.js",
+    "promos.mjs",
     "broadcast.mjs",
     "game.js",
     "joystick.mjs",
@@ -45,15 +47,20 @@ export function createGameServer(origin = "https://vb.arena76.top") {
   files.set("/tv", files.get("/tv.html"));
   files.set("/tv/", files.get("/tv.html"));
   files.set("/health", ["application/json", '{"ok":true,"mode":"beach"}']);
-  const server = createServer((req, res) => {
-    const item = files.get(req.url.split("?")[0]);
-    if (!item || !["GET", "HEAD"].includes(req.method))
+  const server = createServer(async (req, res) => {
+    if (!["GET", "HEAD"].includes(req.method)) return res.writeHead(404).end();
+    const path = req.url.split("?")[0];
+    const item = path.startsWith("/tv-media/")
+      ? await media(mediaDir, path.slice("/tv-media/".length)).catch(() => null)
+      : files.get(path);
+    if (!item)
       return res.writeHead(404).end();
     res
       .writeHead(200, {
         "Content-Type":
-          item[0] === "image/webp" ? item[0] : item[0] + "; charset=utf-8",
+          item[0].startsWith("image/") ? item[0] : item[0] + "; charset=utf-8",
         "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
       })
       .end(item[1]);
   });

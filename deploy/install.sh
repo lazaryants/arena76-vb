@@ -16,6 +16,7 @@ umask 022
 npm ci --ignore-scripts --no-audit --no-fund
 npm test
 install -d -m755 runtime
+if [[ ! -d /opt/arena76-vb-tv ]]; then install -d -m755 /opt/arena76-vb-tv; fi
 install -m755 "$(node -p 'process.execPath')" runtime/node.new
 mv -f runtime/node.new runtime/node
 install -m644 deploy/arena76-vb.service /etc/systemd/system/
