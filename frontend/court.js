@@ -1001,6 +1001,7 @@ export function draw(
   serveTarget = null,
   pulse = 0,
   watching = false,
+  broadcast = false,
 ) {
   const width = canvas.clientWidth,
     height = canvas.clientHeight;
@@ -1072,7 +1073,7 @@ export function draw(
   }
   for (let near of [false, true]) {
     if (near) c.drawImage(net, 0, 0, w, h);
-    if (near) blockBands(m, f, seat, players, s, selected, goal);
+    if (near && !broadcast) blockBands(m, f, seat, players, s, selected, goal);
     if (near && g && !stop) target(f, s, g, screen);
     if (
       near &&
@@ -1101,7 +1102,7 @@ export function draw(
             !watching && seat === i,
             near,
             motions[i],
-            f?.receiver === i,
+            !broadcast && f?.receiver === i,
             girls[i],
             !m || (m.phase === "ready" && !scene),
             m?.easy && m.phase === "live",

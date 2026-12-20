@@ -9,6 +9,11 @@ export function createGameServer(origin = "https://vb.arena76.top") {
   const files = new Map();
   for (const name of [
     "index.html",
+    "sound.mjs",
+    "tv.html",
+    "tv.css",
+    "tv.js",
+    "broadcast.mjs",
     "game.js",
     "joystick.mjs",
     "style.css",
@@ -37,6 +42,8 @@ export function createGameServer(origin = "https://vb.arena76.top") {
     readFileSync(new URL("../frontend/sand-waves-v2.webp", import.meta.url)),
   ]);
   files.set("/", files.get("/index.html"));
+  files.set("/tv", files.get("/tv.html"));
+  files.set("/tv/", files.get("/tv.html"));
   files.set("/health", ["application/json", '{"ok":true,"mode":"beach"}']);
   const server = createServer((req, res) => {
     const item = files.get(req.url.split("?")[0]);
