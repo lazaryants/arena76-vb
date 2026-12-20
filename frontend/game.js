@@ -1,3 +1,4 @@
+import { screenControl } from "./screen.mjs";
 import { commentator } from "./commentary.mjs";
 import { serveAim, servePower } from "./serve.mjs";
 import {
@@ -869,7 +870,9 @@ function renderStats({ rallies, blocks, teams }) {
     for (const t of teams) row.insertCell().textContent = value(t);
   }
 }
+const keepScreen = screenControl($("#keepScreen"), $("#screenStatus"));
 function renderWatch() {
+  keepScreen(m.started && !m.paused && m.phase !== "over");
   const waiting = !m.started;
   ready.hidden = !waiting || !host;
   ready.textContent = "Начать матч";
@@ -1231,6 +1234,7 @@ function connect(room) {
     }
   };
   ws.onclose = () => {
+    keepScreen(false);
     voice.stop();
     serving = press = null;
     $("#serveMeter").hidden = true;
@@ -1267,6 +1271,7 @@ $("#invite").onclick = async () => {
   }
 };
 $("#leave").onclick = () => {
+  keepScreen(false);
   history.replaceState(null, "", "/");
   location.reload();
 };

@@ -164,7 +164,7 @@ test(
   },
 );
 
-test("Матч роботов ждёт пять секунд после очка, сохраняя обычный темп анимации", () => {
+test("Матч роботов ждёт 3,5 секунды после очка, сохраняя обычный темп анимации", () => {
   const m = exhibition(false, 1, true);
   const dt = 1 / 120;
   step(m, dt);
@@ -176,7 +176,7 @@ test("Матч роботов ждёт пять секунд после очка
   m.paused = true;
   for (let n = 0; n < 600; n++) step(m, dt);
   m.paused = false;
-  for (let n = 0; n < 299; n++) step(m, dt);
+  for (let n = 0; n < 119; n++) step(m, dt);
   assert.equal(m.scene, null);
   step(m, dt);
   step(m, dt);

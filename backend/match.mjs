@@ -508,7 +508,7 @@ function hit(m, i, serve = false) {
   });
 }
 // Time from the point to the next toss, including the normal celebration.
-const watchBreak = 5;
+const watchBreak = 3.5;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export function step(m, dt) {
   if (m.paused) return;

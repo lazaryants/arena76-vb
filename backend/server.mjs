@@ -17,6 +17,7 @@ export function createGameServer(origin = "https://vb.arena76.top") {
     "serve.mjs",
     "motion.mjs",
     "commentary.mjs",
+    "screen.mjs",
     "interlude.mjs",
     "kit.mjs",
   ]) {
