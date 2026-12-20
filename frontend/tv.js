@@ -13,7 +13,7 @@ const teams = lines.map(row => row.firstElementChild.textContent);
 const button = $("button");
 const keepScreen = screenControl(document.createElement("input"), document.createElement("span"));
 let stopPromos;
-let audio, sound = true, started = false, disconnected = false;
+let audio, sound = !new URLSearchParams(location.search).has("training"), started = false, disconnected = false;
 let m, lastSnapshot, lastDraw = -Infinity, scoreKey, interval, pendingBreak = false;
 const voiceMode = { value: "full" };
 const voice = commentator(voiceMode, document.createElement("span"), () => sound);

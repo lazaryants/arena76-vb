@@ -11,6 +11,38 @@
 <main>
 <h1>Объявления</h1>
 <p id="today">Загрузка расписания…</p>
+<section id="networks">
+<h2>Рекламные сети и партнёры</h2>
+<div class="connect">
+<label>Источник материалов<select id="provider">
+<option value="training">Учебная сеть · без регистрации</option>
+<option value="partner">Партнёр по ссылке · JSON</option>
+<option value="admitad">Admitad · партнёрские программы</option>
+<option value="yandex">Яндекс · видеореклама InStream</option>
+</select></label>
+<button id="connect">Подключить демо</button>
+<a id="external" hidden target="_blank" rel="noopener noreferrer">Открыть сайт ↗</a>
+</div>
+<div id="feed" hidden>
+<label>Ссылка на каталог партнёра<input type="url" id="url" placeholder="https://example.org/ads.json" autocomplete="off"></label>
+<details><summary>Какой формат нужен</summary>
+<p>Укажите публичную HTTPS-ссылку без ключей и паролей. Каталог и картинки должны разрешать загрузку из браузера с vb.arena76.top (CORS). До 10 объявлений и 10 баннеров. Картинки загружаются при выборе.</p>
+<pre>{"news":["Текст объявления"],"images":["https://example.org/banner.webp"]}</pre>
+</details>
+</div>
+<p id="guide">Два вымышленных рекламодателя. Примеры появятся в отдельном матче без изменений рабочего эфира.</p>
+<div id="training" hidden>
+<div class="buttons"><b>Учебный матч</b><button id="disconnect" class="light">Отключить демо</button></div>
+<div class="buttons">
+<label class="check"><input type="checkbox" id="own">Есть свои объявления</label>
+<label class="check"><input type="checkbox" id="showBanners" checked>Баннеры партнёров</label>
+<label class="check"><input type="checkbox" id="showText" checked>Строка партнёров</label>
+</div>
+<div id="screen"></div>
+<p id="what"></p>
+</div>
+<div id="catalog"></div>
+</section>
 <div class="layout">
 <section>
 <form id="editor">

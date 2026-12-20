@@ -29,3 +29,15 @@ details{margin-top:16px;font-size:14px}
 .row em{font:600 13px system-ui;color:#066d76}
 output{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:14px 22px;background:#092f45;color:white;border-radius:14px;width:max-content;max-width:90%}
 @media(max-width:850px){.layout{display:block}section{padding:17px}nav,main{padding:0 12px}nav b{font-size:17px}nav a{font-size:14px}.dates{gap:6px}select,input{padding:8px 5px}}
+
+.connect {display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.connect label {margin:0;flex:1;min-width:min(290px,100%)}
+#networks .buttons {flex-wrap:wrap;justify-content:space-between}
+#networks p {margin:12px 0 0}
+#networks pre {overflow:auto;background:#f6f0df;padding:12px}
+#training,#catalog:not(:empty) {border-top:1px solid #e3ddce;margin-top:15px;padding-top:15px}
+#training .check {margin:8px 0}
+#screen iframe {display:block;border:0;border-radius:12px;width:100%;aspect-ratio:16/9}
+#what {font-weight:650;color:#00617b}
+#external {padding:10px 0}
+#catalog .row {margin-top:10px}

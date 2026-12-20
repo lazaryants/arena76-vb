@@ -60,7 +60,7 @@ export function schedule(dir, secret, origin) {
     const value = Buffer.from(req.headers.authorization || "");
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Frame-Options", "DENY");
-    res.setHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self' https:; img-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     if (!expected) { res.writeHead(404).end(); return false; }
     if (value.length !== expected.length || !timingSafeEqual(value, expected)) {
       res.writeHead(401, { "WWW-Authenticate": 'Basic realm="Arena76 TV"' }).end();

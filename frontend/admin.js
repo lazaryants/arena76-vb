@@ -1,3 +1,4 @@
+import { setupSources } from "./admin-feed.mjs";
 const $ = q => document.querySelector(q);
 const editor = $("#editor"), fields = editor.elements, settings = $("#settings");
 const file = $('input[type="file"]'), preview = $("#preview");
@@ -146,3 +147,21 @@ settings.onsubmit = e => {
 };
 edit();
 request();
+
+setupSources((title, image) => {
+  if ((editing || fields.title.value || picture) && !confirm("Заменить содержимое редактора?")) return;
+  edit();
+  fields.kind.value = image ? "banner" : "text";
+  fields.source.value = "partner";
+  fields.enabled.checked = false;
+  fields.title.value = title;
+  mode();
+  if (image) {
+    const transfer = new DataTransfer();
+    transfer.items.add(image);
+    file.files = transfer.files;
+    file.dispatchEvent(new Event("change"));
+  }
+  editor.scrollIntoView({block:"center"});
+  message("Черновик партнёра. Проверьте материал, задайте даты и разрешите показ перед сохранением.");
+});

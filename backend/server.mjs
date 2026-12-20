@@ -18,6 +18,8 @@ export function createGameServer(origin = "https://vb.arena76.top", mediaDir = "
     "tv.html",
     "admin.html",
     "admin.js",
+    "admin-feed.mjs",
+    "training.mjs",
     "admin.css",
     "tv.css",
     "tv.js",

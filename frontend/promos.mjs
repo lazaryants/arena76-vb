@@ -30,6 +30,7 @@ function card(index) {
 
 export function startPromos() {
   const params = new URLSearchParams(location.search);
+  const training = params.get("training") === "1" && window.parent !== window;
   const slots = [document.querySelector("#promo"), document.querySelector("#promoLeft")];
   const ticker = document.querySelector("#news");
   const track = ticker.querySelector("span");
@@ -69,7 +70,10 @@ export function startPromos() {
         if (old) setTimeout(() => old.remove(), 800);
       });
       current = pair.map(item => item.key).reverse();
-    } finally { loading = false; }
+    } finally {
+      loading = false;
+      if (list !== images && !controller.signal.aborted) rotate();
+    }
   }
 
   function nextMessage() {
@@ -84,32 +88,48 @@ export function startPromos() {
   }
   track.addEventListener("animationiteration", nextMessage, { signal: controller.signal });
 
+  function apply(data) {
+    if (builtins !== (data.builtins !== false) || JSON.stringify(images) !== JSON.stringify(data.images) || current === undefined) {
+      builtins = data.builtins !== false;
+      images = data.images;
+      if (!builtins && !images.length) slots.forEach(slot => { slot.hidden = true; slot.replaceChildren(); });
+      current = undefined;
+      next = 0;
+      rotate();
+    }
+    if (params.get("ticker") !== "0" && JSON.stringify(news) !== JSON.stringify(data.news)) {
+      news = data.news;
+      nextLine = 0;
+      if (!news.length) {
+        ticker.hidden = true;
+        track.classList.remove("running");
+      } else if (ticker.hidden || !news.includes(track.textContent)) nextMessage();
+    }
+  }
+
   async function refresh() {
     try {
       const response = await fetch(params.get("demo") === "1" ? "/tv-media/examples" : "/tv-media/playlist", { signal: controller.signal });
       if (!response.ok) return;
       const data = await response.json();
       if (controller.signal.aborted) return;
-      if (builtins !== (data.builtins !== false) || JSON.stringify(images) !== JSON.stringify(data.images) || current === undefined) {
-        builtins = data.builtins !== false;
-        images = data.images;
-        if (!builtins && !images.length) slots.forEach(slot => { slot.hidden = true; slot.replaceChildren(); });
-        current = undefined;
-        next = 0;
-        rotate();
-      }
-      if (params.get("ticker") !== "0" && JSON.stringify(news) !== JSON.stringify(data.news)) {
-        news = data.news;
-        nextLine = 0;
-        if (!news.length) {
-          ticker.hidden = true;
-          track.classList.remove("running");
-        } else if (ticker.hidden || !news.includes(track.textContent)) nextMessage();
-      }
+      apply(data);
     } catch { /* Keep the last valid playlist during an interruption. */ }
   }
-  refresh();
-  const poll = setInterval(refresh, 30000);
+  let poll;
+  if (training) {
+    window.addEventListener("message", event => {
+      if (event.source !== window.parent || event.origin !== location.origin ||
+          event.data?.type !== "training") return;
+      import("./training.mjs").then(({ trainingList }) => {
+        if (!controller.signal.aborted) apply(trainingList(event.data));
+      });
+    }, {signal:controller.signal});
+    window.parent.postMessage({type:"training-ready"}, location.origin);
+  } else {
+    refresh();
+    poll = setInterval(refresh, 30000);
+  }
   const cycle = setInterval(rotate, 20000);
   return () => {
     controller.abort();
