@@ -1,3 +1,4 @@
+import { schedule } from "./schedule.mjs";
 import { media } from "./media.mjs";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
@@ -6,12 +7,18 @@ import { pathToFileURL } from "node:url";
 import { exhibition, newMatch, input, step, changeSeat } from "./match.mjs";
 import { WebSocketServer } from "ws";
 
-export function createGameServer(origin = "https://vb.arena76.top", mediaDir = "/opt/arena76-vb-tv") {
+export function createGameServer(origin = "https://vb.arena76.top", mediaDir = "/opt/arena76-vb-tv", options = {}) {
+  const creds = process.env.CREDENTIALS_DIRECTORY;
+  const secret = options.secret ?? (creds ? readFileSync(creds + "/ads", "utf8").trim() : "");
+  const ads = schedule(options.dir ?? mediaDir + "/schedule", secret, origin);
   const files = new Map();
   for (const name of [
     "index.html",
     "sound.mjs",
     "tv.html",
+    "admin.html",
+    "admin.js",
+    "admin.css",
     "tv.css",
     "tv.js",
     "promos.mjs",
@@ -44,14 +51,24 @@ export function createGameServer(origin = "https://vb.arena76.top", mediaDir = "
     readFileSync(new URL("../frontend/sand-waves-v2.webp", import.meta.url)),
   ]);
   files.set("/", files.get("/index.html"));
+  files.set("/admin", files.get("/admin.html"));
   files.set("/tv", files.get("/tv.html"));
   files.set("/tv/", files.get("/tv.html"));
   files.set("/health", ["application/json", '{"ok":true,"mode":"beach"}']);
   const server = createServer(async (req, res) => {
-    if (!["GET", "HEAD"].includes(req.method)) return res.writeHead(404).end();
     const path = req.url.split("?")[0];
+    if (path.startsWith("/admin")) {
+      if (!ads.authorized(req, res)) return;
+      if (path === "/admin/api") return ads.api(req,res).catch(() => res.writeHead(500).end());
+      if (path.startsWith("/admin/img/")) {
+        const file = await ads.image(path.slice(11)).catch(() => null);
+        if (!file) return res.writeHead(404).end();
+        return res.writeHead(200, { "Content-Type": file[0], "X-Content-Type-Options": "nosniff" }).end(file[1]);
+      }
+    }
+    if (!["GET", "HEAD"].includes(req.method)) return res.writeHead(404).end();
     const item = path.startsWith("/tv-media/")
-      ? await media(mediaDir, path.slice("/tv-media/".length)).catch(() => null)
+      ? await media(mediaDir, path.slice("/tv-media/".length), ads).catch(() => null)
       : files.get(path);
     if (!item)
       return res.writeHead(404).end();

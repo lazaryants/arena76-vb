@@ -34,10 +34,10 @@ export function startPromos() {
   const ticker = document.querySelector("#news");
   const track = ticker.querySelector("span");
   const controller = new AbortController();
-  let images = [], news = [], current, loading = false, next = 0, nextLine = 0;
+  let builtins = true, images = [], news = [], current, loading = false, next = 0, nextLine = 0;
 
   async function rotate() {
-    if (loading || params.get("banner") === "0") return;
+    if ((!builtins && !images.length) || loading || params.get("banner") === "0") return;
     loading = true;
     const list = images;
     const count = list.length || posters.length;
@@ -90,8 +90,10 @@ export function startPromos() {
       if (!response.ok) return;
       const data = await response.json();
       if (controller.signal.aborted) return;
-      if (JSON.stringify(images) !== JSON.stringify(data.images) || current === undefined) {
+      if (builtins !== (data.builtins !== false) || JSON.stringify(images) !== JSON.stringify(data.images) || current === undefined) {
+        builtins = data.builtins !== false;
         images = data.images;
+        if (!builtins && !images.length) slots.forEach(slot => { slot.hidden = true; slot.replaceChildren(); });
         current = undefined;
         next = 0;
         rotate();
@@ -102,7 +104,7 @@ export function startPromos() {
         if (!news.length) {
           ticker.hidden = true;
           track.classList.remove("running");
-        } else if (ticker.hidden) nextMessage();
+        } else if (ticker.hidden || !news.includes(track.textContent)) nextMessage();
       }
     } catch { /* Keep the last valid playlist during an interruption. */ }
   }

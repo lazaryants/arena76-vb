@@ -1,0 +1,31 @@
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 system-ui,sans-serif;color:#172e3c;background:#faf3e6 url('/sand-waves-v2.webp') center top / cover fixed}
+header{background:linear-gradient(110deg,#087592,#048d94);color:white}
+nav,main{max-width:1170px;margin:auto;padding:0 24px}
+nav,.buttons,.check,.row{display:flex;align-items:center;gap:10px}
+nav{height:62px;justify-content:space-between}
+nav b{font:bold italic 22px Arial}nav span{color:#ffd36b}nav a{color:white}
+a,summary{color:#00617b;font-weight:650}
+h1{margin:28px 0 0;font-size:34px}h2{margin:0 0 14px;font-size:21px}
+p,small{color:#505e63;font-size:14px}small{display:block;margin:6px 0}
+#today{margin:3px 0 22px}
+.layout,.dates{display:grid;gap:20px;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:start}
+.dates{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+section{padding:24px;border-radius:20px;background:#fffdf5f7;margin-bottom:20px;box-shadow:0 6px 24px #61450d15;min-width:0}
+label{display:block;font-weight:650;font-size:14px;margin:8px 0;min-width:0}
+select,input,textarea,button{font:inherit;border:1px solid #d4cdbb;border-radius:10px;padding:10px;background:white;color:inherit}
+select,input,textarea{display:block;width:100%;margin-top:5px;font-weight:400}
+textarea{resize:vertical}
+.check{margin:18px 0}.check input{width:19px;height:19px;margin:0;accent-color:#08788a}
+summary,button{cursor:pointer}button{font-weight:650;background:#936019;color:white;border-color:transparent;padding:10px 16px}
+button:hover{filter:brightness(.93)}button:disabled{opacity:.5}
+.light,.row button{background:#f7efde;color:#71480e;font-size:14px}
+details{margin-top:16px;font-size:14px}
+#preview{width:120px;margin:10px auto}img{width:60px;aspect-ratio:3/4;object-fit:contain;background:#08233a;border-radius:7px}
+.row{border-top:1px solid #e3ddce;padding:15px 0;flex-wrap:wrap}
+.row div{flex:1;min-width:145px;overflow-wrap:anywhere}
+.row .buttons{flex-wrap:wrap;gap:6px}
+.row button{padding:7px 10px}.row button:last-child{color:#a02624}
+.row em{font:600 13px system-ui;color:#066d76}
+output{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:14px 22px;background:#092f45;color:white;border-radius:14px;width:max-content;max-width:90%}
+@media(max-width:850px){.layout{display:block}section{padding:17px}nav,main{padding:0 12px}nav b{font-size:17px}nav a{font-size:14px}.dates{gap:6px}select,input{padding:8px 5px}}

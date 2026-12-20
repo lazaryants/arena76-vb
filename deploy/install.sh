@@ -17,6 +17,11 @@ npm ci --ignore-scripts --no-audit --no-fund
 npm test
 install -d -m755 runtime
 if [[ ! -d /opt/arena76-vb-tv ]]; then install -d -m755 /opt/arena76-vb-tv; fi
+install -d -o www-data -g www-data -m700 /opt/arena76-vb-tv/schedule
+if [[ ! -s /etc/arena76-vb-ads.key ]]; then
+  (umask 077; node -e 'console.log(require("node:crypto").randomBytes(18).toString("hex"))' > /etc/arena76-vb-ads.key)
+fi
+chmod 600 /etc/arena76-vb-ads.key
 install -m755 "$(node -p 'process.execPath')" runtime/node.new
 mv -f runtime/node.new runtime/node
 install -m644 deploy/arena76-vb.service /etc/systemd/system/

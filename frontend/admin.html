@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Объявления · Арена76 ТВ</title>
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+<header><nav><b>☀ АРЕНА<span>76</span> ТВ</b><a href="/tv?to=11" target="_blank" rel="noopener">Открыть эфир ↗</a></nav></header>
+<main>
+<h1>Объявления</h1>
+<p id="today">Загрузка расписания…</p>
+<div class="layout">
+<section>
+<form id="editor">
+<h2>Новое объявление</h2>
+<label>Формат<select name="kind"><option value="text">Бегущая строка</option><option value="banner">Баннер</option></select></label>
+<label>Источник<select name="source"><option value="own">Арена76</option><option value="partner">Партнёр · резерв</option></select></label>
+<label><span id="caption">Текст объявления</span><textarea name="title" required maxlength="300" rows="3"></textarea></label>
+<div id="art" hidden>
+<label>Макет 3:4 · PNG, JPG, WebP до 4 МиБ<input type="file" accept="image/png,image/jpeg,image/webp"></label>
+<small>Рекомендуем 576 × 768. Изображение целиком впишется в рамку.</small>
+<img hidden alt="Предпросмотр баннера" id="preview">
+</div>
+<div class="dates"><label>С даты<input name="from" type="date"></label><label>По дату<input name="until" type="date"></label></div>
+<small>Обе даты включительно. Пустое поле снимает ограничение.</small>
+<label class="check"><input type="checkbox" name="enabled" checked>Разрешить показ</label>
+<div class="buttons"><button>Сохранить</button><button type="button" class="light" id="cancel">Очистить</button></div>
+</form>
+</section>
+<div>
+<section>
+<h2>Когда нет своих объявлений</h2>
+<form id="settings">
+<div class="dates"><label>Бегущая строка<select name="text"></select></label><label>Баннеры<select name="banner"></select></label></div>
+<p>Резерв показывается только при отсутствии своих материалов этого формата. Если у партнёров тоже нет активных объявлений, место остаётся свободным.</p>
+<button>Применить</button>
+</form>
+<details><summary>Как подготовить материалы партнёра</summary>
+<p>Получите разрешение на эфир и запись, согласуйте сроки и обязательные пометки. Выберите «Партнёр · резерв» и загрузите готовый макет или введите текст. Затем включите резерв выше.</p>
+<p>Внешние рекламные сети автоматически не подключаются. Примеры оформления доступны в <a href="/tv?demo=1&to=11" target="_blank" rel="noopener">демонстрации форматов</a>.</p>
+</details>
+</section>
+<section><h2 id="total">Расписание</h2>
+<div id="list"></div>
+<small>Учитываются также ранее загруженные файлы и news.txt на сервере. Они используются после своих записей из панели, до резерва.</small>
+</section>
+</div>
+</div>
+</main>
+<output hidden role="status"></output>
+<script type="module" src="/admin.js"></script>
+</body>
+</html>

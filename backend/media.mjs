@@ -1,3 +1,4 @@
+import { select } from "./schedule.mjs";
 import { open, readdir, lstat } from "node:fs/promises";
 import { constants } from "node:fs";
 import { join } from "node:path";
@@ -26,7 +27,11 @@ async function read(dir, name, max) {
   }
 }
 
-export async function media(dir, name) {
+export async function media(dir, name, schedule) {
+  if (name.startsWith("spot/")) {
+    const playlist = JSON.parse((await media(dir, "playlist", schedule))[1]);
+    return playlist.images.includes("/tv-media/" + name) ? schedule.image(name.slice(5)) : null;
+  }
   const ext = banner.exec(name)?.[1];
   if (ext) return [types[ext.toLowerCase()], await read(dir, name, limit)];
   if (name === "examples") {
@@ -52,6 +57,7 @@ export async function media(dir, name) {
   }));
   const news = entries.some(e => e.isFile() && e.name === "news.txt")
     ? (await read(dir, "news.txt", 65536)).toString("utf8").split(/\r?\n/).map(s => s.trim()).filter(Boolean)
-    : examples;
-  return ["application/json", JSON.stringify({ images: images.filter(Boolean), news })];
+    : null;
+  const state = await schedule.load();
+  return ["application/json", JSON.stringify(select(state, { images: images.filter(Boolean), news }, examples))];
 }

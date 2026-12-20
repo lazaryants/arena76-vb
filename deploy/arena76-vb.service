@@ -11,6 +11,8 @@ Restart=on-failure
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
+ReadWritePaths=/opt/arena76-vb-tv/schedule
+LoadCredential=ads:/etc/arena76-vb-ads.key
 ProtectHome=yes
 
 [Install]
