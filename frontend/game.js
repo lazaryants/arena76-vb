@@ -49,7 +49,7 @@ document
   .querySelectorAll("[data-icon]")
   .forEach((el) => (el.outerHTML = icon(el.dataset.icon)));
 let host = false;
-let mode = 0,
+let mode,
   ws,
   m,
   seat = 0,
@@ -58,30 +58,33 @@ let mode = 0,
   audio,
   last = 0;
 const modes = [
+  ["watch", "Роботы против роботов", "Смотреть матч 2 × 2"],
   ["solo", "Один игрок", "Вы и три робота"],
   ["vs", "Друг против друга", "У каждого свой робот"],
   ["coop", "Вместе против роботов", "Вы с другом в одной паре"],
   ["all", "Своя компания", "До четырёх игроков"],
-  ["watch", "Роботы против роботов", "Смотреть матч 2 × 2"],
 ];
-modes.forEach(([ic, title, desc], i) => {
+function showControls(watch) {
+  document.body.classList.toggle("watching", watch);
+  $(".tips h3").textContent = watch ? "Просмотр" : "Управление";
+}
+modes.forEach(([ic, title, desc]) => {
   const btn = document.createElement("button");
   btn.innerHTML =
     icon(ic) + "<span>" + title + "<small>" + desc + "</small></span>";
   btn.onclick = () => {
-    mode = i;
+    mode = ic;
     paint();
     [...$("#modes").children].forEach((b) =>
       b.setAttribute("aria-pressed", b === btn),
     );
-    document.body.classList.toggle("watching", ic === "watch");
-    $(".tips h3").textContent = ic === "watch" ? "Просмотр" : "Управление";
+    showControls(mode === "watch");
     $("#start").innerHTML =
       (ic === "watch"
         ? "Смотреть матч"
-        : i
-          ? "Создать комнату"
-          : "Начать игру") + icon("play");
+        : ic === "solo"
+          ? "Начать игру"
+          : "Создать комнату") + icon("play");
   };
   $("#modes").append(btn);
 });
@@ -197,8 +200,8 @@ function send(data) {
 const ready = $("#ready");
 const serveChoice = $("#serveMode");
 try {
-  if (localStorage.getItem("vb-serve-mode") === "auto")
-    serveChoice.value = "auto";
+  if (localStorage.getItem("vb-serve-mode") === "manual")
+    serveChoice.value = "manual";
 } catch {}
 serveChoice.onchange = () => {
   try {
@@ -315,7 +318,7 @@ try {
   }
 } catch {}
 function watching() {
-  return m?.watch ?? modes[mode][0] === "watch";
+  return m ? !!m.watch : mode === "watch";
 }
 function kitLocked(i) {
   if (!m) return false;
@@ -1125,9 +1128,9 @@ function connect(room) {
   ws.onopen = () =>
     ws.send(
       room ||
-        (modes[mode][0] === "watch"
+        (mode === "watch"
           ? "watch"
-          : mode === 2
+          : mode === "coop"
             ? "coop"
             : "doubles") +
           (level.value === "normal" ? "" : "-" + level.value) +
@@ -1147,14 +1150,13 @@ function connect(room) {
     if (data.id) {
       id = data.id;
       host = data.host;
+      showControls(!!data.watch);
       if (data.watch) {
         if (initial && room) {
           sound = false;
           voice.refresh();
           $("#sound").innerHTML = icon("mute");
         }
-        document.body.classList.add("watching");
-        $(".tips h3").textContent = "Просмотр";
         $("#observation").hidden = false;
         $("#seats").hidden = true;
         $("#looksBtn").hidden = !host;
@@ -1248,7 +1250,7 @@ function connect(room) {
   };
 }
 $("#start").onclick = () => {
-  if (modes[mode][0] === "watch" && window.AudioContext) {
+  if (mode === "watch" && window.AudioContext) {
     audio ??= new AudioContext();
     audio.resume();
   }

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { WebSocket } from "ws";
-import { exhibition, point, step } from "../backend/match.mjs";
+import { exhibition, newMatch, point, step } from "../backend/match.mjs";
 import { profile } from "../backend/bots.mjs";
 import { createGameServer } from "../backend/server.mjs";
 
@@ -163,3 +163,30 @@ test(
     assert.equal((await join(owner.id)).error, "missing");
   },
 );
+
+test("Матч роботов ждёт пять секунд после очка, сохраняя обычный темп анимации", () => {
+  const m = exhibition(false, 1, true);
+  const dt = 1 / 120;
+  step(m, dt);
+  assert.equal(m.scene.type, "toss");
+  point(m, 0, "");
+  for (let n = 0; n < 300; n++) step(m, dt);
+  assert.equal(m.scene, null);
+  assert.equal(m.phase, "ready");
+  m.paused = true;
+  for (let n = 0; n < 600; n++) step(m, dt);
+  m.paused = false;
+  for (let n = 0; n < 299; n++) step(m, dt);
+  assert.equal(m.scene, null);
+  step(m, dt);
+  step(m, dt);
+  assert.equal(m.scene.type, "toss");
+
+  const human = newMatch();
+  point(human, 0, "");
+  for (let n = 0; n < 270; n++) step(human, dt);
+  assert.equal(human.scene, null);
+  human.ready[0] = true;
+  step(human, dt);
+  assert.equal(human.scene.type, "toss");
+});

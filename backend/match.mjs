@@ -507,6 +507,8 @@ function hit(m, i, serve = false) {
     contact,
   });
 }
+// Time from the point to the next toss, including the normal celebration.
+const watchBreak = 5;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export function step(m, dt) {
   if (m.paused) return;
@@ -520,7 +522,11 @@ export function step(m, dt) {
       if (crossed(0.39)) m.events.push("sigh");
       if (crossed(clapAt)) m.events.push(scene.double ? "doubleClap" : "clap");
       if (crossed(returnAt + 0.08)) m.events.push("steps");
-      if (scene.t >= finishAt) m.scene = null;
+      if (scene.t >= finishAt) {
+        m.scene = null;
+        if (m.watch && m.phase === "ready")
+          m.serveDelay = Math.max(0, watchBreak - scene.t);
+      }
     } else {
       if (crossed(0.22)) m.events.push("toss");
       if (scene.t >= serveAt) {
@@ -533,6 +539,10 @@ export function step(m, dt) {
     return;
   }
   if (m.phase !== "live") {
+    if (m.serveDelay > 0) {
+      m.serveDelay = Math.max(0, m.serveDelay - dt);
+      if (m.serveDelay > 0) return;
+    }
     if (m.phase === "ready" && m.ready.every(Boolean)) {
       m.started = true;
       m.note = "";
