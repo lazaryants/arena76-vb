@@ -2,6 +2,16 @@ import { open, readdir, lstat } from "node:fs/promises";
 import { constants } from "node:fs";
 import { join } from "node:path";
 
+const examples = [
+  "Настольный теннис онлайн  •  Сыграйте с роботом или отправьте другу ссылку на матч  •  ttennis.arena76.top",
+  "Пляжный волейбол 2 × 2  •  Выберите уровень соперников и выходите на виртуальный песок  •  vb.arena76.top",
+  "Арена76 ТВ  •  В эфире четыре робота. Исход каждого розыгрыша решается на площадке  •  vb.arena76.top/tv",
+  "Падел в «Арене76»  •  Соберите четвёрку и попробуйте сыграть мяч после отскока от стекла",
+  "Студия Арена76  •  Смотрите матчи с разных камер спортивного комплекса  •  studio.arena76.top",
+  "Кёрлинг  •  Две ледовые дорожки в «Арене76». Пригласите друзей на игру",
+  "Пляжный волейбол онлайн  •  Включите ручную подачу и попробуйте попасть в дальний угол  •  vb.arena76.top",
+  "Арена76 ТВ  •  Хотите увидеть короткий матч? Откройте партию до 11 очков  •  vb.arena76.top/tv?to=11",
+];
 const types = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
 const banner = /^[a-z0-9_-][a-z0-9_.-]{0,99}\.(png|jpe?g|webp)$/i;
 const limit = 4 * 1024 * 1024;
@@ -19,6 +29,16 @@ async function read(dir, name, max) {
 export async function media(dir, name) {
   const ext = banner.exec(name)?.[1];
   if (ext) return [types[ext.toLowerCase()], await read(dir, name, limit)];
+  if (name === "examples") {
+    const news = [
+      examples[0],
+      "Пример анонса  •  15 января в 12:00 — турнир по пляжному волейболу 2 × 2. Сбор участников в 11:30",
+      examples[1],
+      "Пример результата  •  Кубок по паделу. В финале «Волга» победила «Маяк» со счётом 6:4, 7:5",
+      ...examples.slice(2),
+    ];
+    return ["application/json", JSON.stringify({ images: [], news })];
+  }
   if (name !== "playlist") return null;
   const entries = await readdir(dir, { withFileTypes: true }).catch(error => {
     if (error.code !== "ENOENT") throw error;
@@ -32,7 +52,6 @@ export async function media(dir, name) {
   }));
   const news = entries.some(e => e.isFile() && e.name === "news.txt")
     ? (await read(dir, "news.txt", 65536)).toString("utf8").split(/\r?\n/).map(s => s.trim()).filter(Boolean)
-    : ["Спортивный комплекс «Арена76»  •  Пляжный волейбол, падел, кёрлинг и настольный теннис",
-       "Соберите свою четвёрку и сыграйте онлайн  •  vb.arena76.top"];
+    : examples;
   return ["application/json", JSON.stringify({ images: images.filter(Boolean), news })];
 }
