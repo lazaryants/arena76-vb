@@ -69,6 +69,13 @@
             <option value="advanced">Опытный</option>
             <option value="pro">Профи</option>
           </select>
+          <label class="level" for="format">Формат матча</label>
+          <select id="format">
+            <option value="">До двух побед · 21 / 21 / 15</option>
+            <option value="11">Одна партия до 11</option>
+            <option value="15">Одна партия до 15</option>
+            <option value="21">Одна партия до 21</option>
+          </select>
           <label class="trace free"
             ><input type="checkbox" id="blocks" />Блок у сетки</label
           >
@@ -100,6 +107,15 @@
           <input id="matchLink" aria-label="Ссылка на матч" readonly hidden />
           <button class="primary" id="invite">Скопировать ссылку</button
           ><button id="leave">Выйти из комнаты</button>
+        </div>
+        <div class="voiceControl">
+          <label for="voice">Комментатор</label>
+          <select id="voice">
+            <option value="off">Выключен</option>
+            <option value="score">Только счёт</option>
+            <option value="full">Счёт и реплики</option>
+          </select>
+          <small id="voiceNote" role="status" hidden></small>
         </div>
         <div class="tips">
           <h3>Управление</h3>
@@ -168,12 +184,15 @@
     За каждый выигранный розыгрыш пара получает очко. Если выиграла
     принимающая пара, к ней также переходит подача.
     Мяч коснулся песка внутри площадки или ленты — очко сопернику защищавшейся
-    пары. При ауте проигрывает коснувшаяся последней пара. Для победы нужны две
+    пары. При ауте проигрывает коснувшаяся последней пара. В стандартном матче нужно выиграть две
     партии. Первые две играют до 21, третью до 15, всегда с разрывом минимум в
     два очка. Стороны меняют после каждых 7 суммарных очков, в третьей партии —
     после 5. Партнёры свободны в расстановке, но порядок подачи в партии
     сохраняется.
     <p>По правилам FIVB 2025–2028, разделы 1–2, 6–14 и 18.</p>
+    <p>В игре также можно выбрать одну партию до 11, 15 или 21.
+    Разница в два очка обязательна. В партиях до 11 и 15 стороны меняются
+    через каждые 5 очков, до 21 — через 7.</p>
   </dialog>
   <dialog id="help">
     <form method="dialog"><button aria-label="Закрыть">×</button></form>

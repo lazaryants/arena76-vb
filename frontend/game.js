@@ -1,3 +1,4 @@
+import { commentator } from "./commentary.mjs";
 import { serveAim, servePower } from "./serve.mjs";
 import {
   isPadTap,
@@ -96,6 +97,7 @@ $("#full").onclick = () =>
           () =>
             ($("#error").textContent = "Браузер не поддерживает полный экран"),
         );
+const voice = commentator($("#voice"), $("#voiceNote"), () => sound);
 $("#sound").innerHTML = icon("sound");
 $("#sound").onclick = () => {
   if (m?.watch && window.AudioContext && !audio) {
@@ -104,6 +106,7 @@ $("#sound").onclick = () => {
     sound = true;
   } else sound = !sound;
   $("#sound").innerHTML = icon(sound ? "sound" : "mute");
+  voice.refresh();
 };
 function gestureSound(event) {
   const now = audio.currentTime;
@@ -917,6 +920,7 @@ function renderWatch() {
   else sync();
 }
 function render() {
+  if (m.paused) voice.stop();
   $("#looksBtn").disabled = m.watch
     ? !m.paused
     : m.phase === "live" || !!m.scene;
@@ -927,7 +931,9 @@ function render() {
   $("#a").textContent = m.score[0];
   $("#b").textContent = m.score[1];
   $("#set").textContent =
-    Math.min(3, m.sets[0] + m.sets[1] + 1) + " партия · " + m.sets.join(":");
+    m.single ? "До " + m.single :
+    Math.min(3, m.sets[0] + m.sets[1] + (m.phase === "over" ? 0 : 1)) +
+    " партия · " + m.sets.join(":");
   if (m.watch) return renderWatch();
   ready.hidden = !!serving || !!m.scene || m.phase === "live" || m.bots[seat];
   $("#board").classList.toggle(
@@ -1091,9 +1097,12 @@ function render() {
   sync();
   updateAimHint();
 }
-const level = $("#level"),
+const format = $("#format"),
+  level = $("#level"),
   blocks = $("#blocks");
 try {
+  const length = localStorage.getItem("vb-format");
+  if (["11", "15", "21"].includes(length)) format.value = length;
   const saved = localStorage.getItem("vb-level");
   if ([...level.options].some((o) => o.value === saved)) level.value = saved;
   blocks.checked = localStorage.getItem("vb-blocks") === "true";
@@ -1101,6 +1110,7 @@ try {
 function connect(room) {
   if (!room)
     try {
+      localStorage.setItem("vb-format", format.value);
       localStorage.setItem("vb-level", level.value);
       localStorage.setItem("vb-blocks", blocks.checked);
     } catch {}
@@ -1121,7 +1131,8 @@ function connect(room) {
             ? "coop"
             : "doubles") +
           (level.value === "normal" ? "" : "-" + level.value) +
-          (blocks.checked ? "-blocks" : ""),
+          (blocks.checked ? "-blocks" : "") +
+          (format.value ? "-one" + format.value : ""),
     );
   ws.onmessage = (e) => {
     const data = JSON.parse(e.data);
@@ -1139,6 +1150,7 @@ function connect(room) {
       if (data.watch) {
         if (initial && room) {
           sound = false;
+          voice.refresh();
           $("#sound").innerHTML = icon("mute");
         }
         document.body.classList.add("watching");
@@ -1177,6 +1189,8 @@ function connect(room) {
       if (serving && !canServe()) serveMode(false);
       snapshotTime = performance.now();
       m.events.forEach(beep);
+      if (m.events.includes("point")) voice.point(m);
+      else if (m.events.includes("toss")) voice.stop();
       const next = JSON.stringify([
         seat,
         m.phase,
@@ -1215,6 +1229,7 @@ function connect(room) {
     }
   };
   ws.onclose = () => {
+    voice.stop();
     serving = press = null;
     $("#serveMeter").hidden = true;
     pad.hidden = true;

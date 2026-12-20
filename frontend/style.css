@@ -530,7 +530,7 @@ dialog h3 {
   font-weight: bold;
   margin: 16px 0 7px;
 }
-#level {
+#format, #level {
   width: 100%;
   padding: 10px;
   border: 1px solid var(--edge);
@@ -857,3 +857,23 @@ label.phoneTip {
   #setup #modes { gap: 7px; }
   #setup #modes button { padding-block: 7px; }
 }
+
+.voiceControl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+  gap: 7px;
+  font-size: 14px;
+}
+#voice {
+  font: inherit;
+  max-width: 100%;
+  color: var(--deep);
+  background: white;
+  padding: 8px 5px;
+  border-radius: 9px;
+  border: 1px solid var(--edge);
+}
+#voiceNote { flex-basis: 100%; color: var(--muted); }

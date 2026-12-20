@@ -16,6 +16,7 @@ export function createGameServer(origin = "https://vb.arena76.top") {
     "physics.mjs",
     "serve.mjs",
     "motion.mjs",
+    "commentary.mjs",
     "interlude.mjs",
     "kit.mjs",
   ]) {
@@ -68,6 +69,7 @@ export function createGameServer(origin = "https://vb.arena76.top") {
   function startRoom(room) {
     const create = room.watch ? exhibition : newMatch;
     room.match = create(room.easy, room.level, room.blocks);
+    room.match.single = room.single;
     // Only newly created spectator rooms wait. Rematches are explicitly requested.
     if (room.watch) room.match.paused = true;
     const peers = [...room];
@@ -157,6 +159,7 @@ export function createGameServer(origin = "https://vb.arena76.top") {
             ) {
               room.match = exhibition(match.easy, match.level, match.blocks);
               room.match.girls = match.girls;
+              room.match.single = room.single;
             }
             if (
               msg?.type === "kit" &&
@@ -195,7 +198,7 @@ export function createGameServer(origin = "https://vb.arena76.top") {
           return;
         }
         const create =
-          /^(doubles|coop|watch)(?:-(easy|advanced|pro))?(-blocks)?$/.exec(
+          /^(doubles|coop|watch)(?:-(easy|advanced|pro))?(-blocks)?(?:-one(11|15|21))?$/.exec(
             message,
           );
         if (create) {
@@ -208,6 +211,7 @@ export function createGameServer(origin = "https://vb.arena76.top") {
           room.level =
             create[2] === "pro" ? 2 : create[2] === "advanced" ? 1 : 0;
           room.blocks = !!create[3];
+          room.single = Number(create[4] || 0);
 
           rooms.set(id, room);
           startRoom(room);

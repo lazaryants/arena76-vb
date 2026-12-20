@@ -40,6 +40,7 @@ export function newMatch(
     started: false,
     score: [0, 0],
     sets: [0, 0],
+    single: 0,
     server: 0,
     order: [0, 1],
     bots: bots.slice(),
@@ -123,6 +124,7 @@ export function input(m, i, msg) {
     if (m.phase === "over") {
       Object.assign(m, newMatch(m.easy, m.level, m.blocks, m.bots), {
         girls: m.girls,
+        single: m.single,
       });
     }
     if (msg.rematch && i === m.server && !msg.serve && !msg.auto) return;
@@ -207,6 +209,12 @@ export function point(m, team, reason) {
     ball: { ...m.ball },
   };
   m.score[team]++;
+  // Save the result before a set resets the score and clears the last flight.
+  m.scene.score = m.score.slice();
+  m.scene.reason = reason;
+  if (m.flight?.serve) m.scene.finish = m.scene.double ? "ace" : "fault";
+  else if (m.flight?.block && m.last % 2 === team) m.scene.finish = "block";
+  else if (m.flight?.strong && m.last % 2 === team) m.scene.finish = "spike";
   m.phase = "ready";
   m.events.push("point");
   m.note = reason + " · Очко пары " + (team ? "Б" : "А");
@@ -215,14 +223,17 @@ export function point(m, team, reason) {
     m.server = m.order[team];
   }
   const third = m.sets[0] + m.sets[1] === 2;
+  const target = m.single || (third ? 15 : 21);
+  const interval = target === 21 ? 7 : 5;
   if (
-    m.score[team] >= (third ? 15 : 21) &&
+    m.score[team] >= target &&
     m.score[team] - m.score[1 - team] >= 2
   ) {
     m.sets[team]++;
+    m.scene.setWon = true;
     m.note =
       "Партия за парой " + (team ? "Б" : "А") + " · " + m.score.join(" : ");
-    if (m.sets[team] === 2) {
+    if (m.single || m.sets[team] === 2) {
       m.phase = "over";
       reset(m);
       m.note = "Матч выиграла пара " + (team ? "Б" : "А");
@@ -232,8 +243,9 @@ export function point(m, team, reason) {
     m.score = [0, 0];
     m.order = [0, 1];
     m.server = ((m.first ?? 0) + m.sets[0] + m.sets[1]) % 2;
-  } else if ((m.score[0] + m.score[1]) % (third ? 5 : 7) === 0) {
+  } else if ((m.score[0] + m.score[1]) % interval === 0) {
     m.changes++;
+    m.scene.switched = true;
     m.flank = m.flank.map((x) => -x);
     m.note += " · Смена сторон и позиций";
   }
