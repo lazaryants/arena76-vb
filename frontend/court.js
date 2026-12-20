@@ -1,3 +1,4 @@
+import { projection } from "./projection.mjs";
 import { celebration, service, serveAt, sandMark } from "./interlude.mjs";
 import { kit, skinFor } from "./kit.mjs";
 import {
@@ -29,7 +30,7 @@ const canvas = document.querySelector("canvas"),
   ctx = canvas.getContext("2d"),
   bg = document.createElement("canvas"),
   net = document.createElement("canvas");
-let c, w, h, unit, Y, X, seed;
+let c, w, h, unit, Y, X, scale, depth, lateral, seed;
 function random() {
   seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
   return seed / 4294967296;
@@ -58,7 +59,6 @@ function sky(y, end, ...colors) {
   c.fillStyle = g;
   c.fillRect(0, y, w, end - y);
 }
-const scale = (y) => unit * (1 + 0.038 * y);
 function surface(el) {
   el.width = canvas.width;
   el.height = canvas.height;
@@ -1007,9 +1007,7 @@ export function draw(
   if (width !== w || height !== h) {
     w = width;
     h = height;
-    unit = Math.min(w / 12.7, h / 9.8);
-    Y = (y) => h * (0.51 + 0.036 * y + 0.001 * y * y);
-    X = (x, y) => w / 2 + x * scale(y);
+    ({ unit, X, Y, scale, depth, lateral } = projection(w, h));
     canvas.width = w * Math.min(2, devicePixelRatio);
     canvas.height = h * Math.min(2, devicePixelRatio);
     landscape();
@@ -1145,37 +1143,37 @@ export function draw(
     }
   } else if (held) {
     const p = players[m?.server ?? 0];
-    ball((held[0] - w / 2) / scale(p.y * s), p.y * s, 1.4, held);
+    ball(lateral(held[0], p.y * s), p.y * s, 1.4, held);
   } else if (m?.phase === "live") ball(b.x * s, b.y * s, b.z, screen(f.t));
 }
+export function onOwnHalf(e) {
+  return e.clientY - canvas.getBoundingClientRect().top > Y(0);
+}
+
 export function position(e, seat) {
-  const r = canvas.getBoundingClientRect(),
-    y = Math.max(
-      0.35,
-      Math.sqrt(Math.max(0, 324 + 1000 * ((e.clientY - r.top) / h - 0.51))) -
-        18,
-    );
+  const r = canvas.getBoundingClientRect();
+  const y = Math.max(0.35, depth(e.clientY - r.top));
   return {
     type: "move",
-    x: ((e.clientX - r.left - w / 2) / scale(y)) * (seat % 2 ? -1 : 1),
+    x: lateral(e.clientX - r.left, y) * (seat % 2 ? -1 : 1),
     y,
   };
 }
 
 export function aimPosition(e, seat, current) {
   const rect = canvas.getBoundingClientRect();
-  const v = (e.clientY - rect.top) / h;
-  if (v > 0.51) {
+  const py = e.clientY - rect.top;
+  if (py > Y(0)) {
     // Returning to our half rescues a stray aim without disturbing a good one.
     return current && outside(current)
       ? { type: "aim", ...attackLanding(current, false) }
       : null;
   }
-  const y = Math.max(-9, Math.sqrt(Math.max(0, 324 + 1000 * (v - 0.51))) - 18);
+  const y = Math.max(-9, depth(py));
   const s = seat % 2 ? -1 : 1;
   return {
     type: "aim",
-    x: ((e.clientX - rect.left - w / 2) / scale(y)) * s,
+    x: lateral(e.clientX - rect.left, y) * s,
     y: y * s,
   };
 }

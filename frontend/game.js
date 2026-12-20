@@ -21,7 +21,7 @@ import {
   attacking,
   blocker,
 } from "./physics.mjs";
-import { aimPosition, draw, position } from "./court.js";
+import { aimPosition, draw, onOwnHalf, position } from "./court.js";
 const $ = (s) => document.querySelector(s);
 const paths = {
   watch: "M2 12Q12 -3 22 12Q12 27 2 12ZM9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0",
@@ -470,8 +470,7 @@ function pointAt(e) {
   if (locked) {
     const aim = aimPosition(e, seat, selected ?? m.flight.lock);
     if (e.type === "pointermove" && e.pointerType === "mouse") {
-      const rect = canvas.getBoundingClientRect();
-      const own = (e.clientY - rect.top) / rect.height > 0.51;
+      const own = onOwnHalf(e);
       const now = performance.now();
       const remaining =
         m.flight.duration - m.flight.t - (now - snapshotTime) / 1000;
